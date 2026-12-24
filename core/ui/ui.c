@@ -1,0 +1,134 @@
+// The frame: answers from other threads, input, drawing, and when to come back.
+#include <math.h>
+#include <stdlib.h>
+
+#include "ui.h"
+
+Ui *ui_new(PipeHost *host)
+{
+    Ui *ui = NEW(Ui);
+    ui->host = host;
+    ui->t = &theme_dark;
+    ui->first = true;
+    ui->alpha = ui->fade = 1;
+    ui->u = 1;
+    ui->in.x = ui->in.y = -1;
+    ui->w = (Watch){.track = -1, .max_height = -1, .rate = 1};
+    ui->pages[ui->n_pages++] = page_new(PG_HOME, "");
+    // One block, big enough for every frame: from then on drawing does not allocate.
+    arena_alloc(&ui->frame, 768 << 10);
+    arena_reset(&ui->frame);
+    store_init(&ui->store);
+    return ui;
+}
+
+void ui_free(Ui *ui)
+{
+    menu_end(ui);
+    watch_close(ui);
+    feed_clear(ui);
+    page_free(ui->nav_page);
+    while (ui->n_pages)
+        page_free(ui->pages[--ui->n_pages]);
+    store_free(&ui->store);
+    arena_free(&ui->frame);
+    free(ui);
+}
+
+void ui_need(Ui *ui, u64 ns)
+{
+    ui->next = MIN(ui->next, ns);
+}
+
+void ui_toast(Ui *ui, TextId id)
+{
+    scopy(ui->toast, sizeof ui->toast, ui_text(id));
+    ui->toast_until = ui->now + UINT64_C(2600000000);
+    ui_need(ui, 0);
+}
+
+void ui_error_text(XError e, TextId *title, TextId *text)
+{
+    static const TextId table[][2] = {
+        [XE_NONE] = {T_ERR_BROKEN, T_ERR_BROKEN_TEXT}, [XE_OFFLINE] = {T_ERR_OFFLINE, T_ERR_OFFLINE_TEXT},
+        [XE_UNAVAILABLE] = {T_ERR_UNAVAILABLE, T_ERR_UNAVAILABLE_TEXT}, [XE_LOGIN] = {T_ERR_LOGIN, T_ERR_LOGIN_TEXT},
+        [XE_BROKEN] = {T_ERR_BROKEN, T_ERR_BROKEN_TEXT}, [XE_CANCELLED] = {T_ERR_BROKEN, T_ERR_BROKEN_TEXT}};
+    int i = (unsigned)e < COUNT(table) ? (int)e : XE_BROKEN;
+    *title = table[i][0];
+    *text = table[i][1];
+}
+
+static void take_answers(Ui *ui)
+{
+    for (XResult *r; ui->x && (r = extract_poll(ui->x));) {
+        if (!page_result(ui, r) && !feed_result(ui, r))
+            watch_result(ui, r);
+        xresult_free(r);
+    }
+}
+
+static void draw(Ui *ui)
+{
+    static void (*const pages[PG_KINDS])(Ui *, Page *) = {home_page, search_page, list_page, library_page, settings_page, watch_page};
+    arena_reset(&ui->frame);
+    ui->tick++;
+    ui->n_pictures = 0;
+    ui->t = ui->store.set.light ? &theme_light : &theme_dark;
+    input_begin(ui);
+    shell_layout(ui);
+    gfx_begin(ui->g, (int)ui->W, (int)ui->H, ui->t->bg);
+    Page *p = page_top(ui);
+    ui->fade = 1 - smooth(anim(ui, ID("page"), 0, 200));
+    set_alpha(ui, 1);
+    pages[p->kind](ui, p);
+    ui->fade = 1;
+    set_alpha(ui, 1);
+    shell_draw(ui);
+    input_end(ui);
+    gfx_end(ui->g);
+    ui->first = false;
+    ui->dt = 0;   // a second drawing in the same frame does not move anything
+    nav_apply(ui);
+}
+
+static void measure(Ui *ui, const PipeFrame *f)
+{
+    float u = f->scale > 0.1f && f->scale < 16 ? f->scale : 1;
+    ui->form = f->form;
+    ui->tv = f->form == PIPE_FORM_TV;
+    if (ui->tv)   // seen from three metres: the height of the screen decides, not its pixels
+        u = (float)f->height / 600;
+    u64 passed = f->now_ns > ui->now ? f->now_ns - ui->now : 0;
+    ui->dt = passed > UINT64_C(50000000) ? 1.f / 60 : (float)passed / 1e9f;
+    ui->now = f->now_ns;
+    ui->W = (float)f->width;
+    ui->H = (float)f->height;
+    ui->u = u;
+    ui->in_l = f->inset_l;
+    ui->in_t = f->inset_t;
+    ui->in_r = f->inset_r;
+    ui->in_b = f->inset_b;
+    ui->wide = ui->tv || ui->W / u >= 700;
+}
+
+u64 ui_frame(Ui *ui, const PipeFrame *f)
+{
+    if (f->width <= 0 || f->height <= 0)
+        return UINT64_MAX;
+    ui->next = UINT64_MAX;
+    measure(ui, f);
+    store_loaded(&ui->store);
+    take_answers(ui);
+    for (int i = 0; i < f->n_events; i++) {
+        if (!ui->laid_out)
+            draw(ui);
+        input_event(ui, &f->events[i]);
+    }
+    feed_update(ui);
+    watch_update(ui);
+    draw(ui);
+    ui_need(ui, store_tick(&ui->store, ui->now));
+    if (gfx_animating(ui->g) || !ui->laid_out || ui->ring_t > 0)
+        ui_need(ui, 0);
+    return ui->next;
+}

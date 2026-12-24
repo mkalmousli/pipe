@@ -1,0 +1,27 @@
+name: build
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends clang-18 lld-18 llvm-18 ninja-build meson libx11-dev libxi-dev \
+            libxss-dev libxcursor-dev libgl-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri libasound2-dev libpulse-dev \
+            libssl-dev fonts-noto-core fonts-noto-color-emoji fonts-noto-cjk ffmpeg gnupg
+          sudo sysctl -w vm.mmap_rnd_bits=28   # TSan
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/.cache/pipe-kit, key: "kit-linux-24.04-${{ hashFiles('tools/kit*') }}" }
+      - run: make
+      - run: make test
+      - if: failure()
+        run: tail -n 40 out/test/*/run/*.log

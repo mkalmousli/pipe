@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="ground">#0E0F12</color>
+  <!-- The ground color shows from the tap on the icon until the first frame. -->
+  <style name="Pipe" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/ground</item>
+    <item name="android:colorBackground">@color/ground</item>
+  </style>
+</resources>

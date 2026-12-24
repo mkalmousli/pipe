@@ -1,0 +1,218 @@
+#include "text_layout.h"
+
+typedef struct Forms { u16 cp, iso, final, initial, medial; } Forms;
+static const Forms forms[] = {
+    {0x0621,0xfe80,0,0,0},
+    {0x0622,0xfe81,0xfe82,0,0},
+    {0x0623,0xfe83,0xfe84,0,0},
+    {0x0624,0xfe85,0xfe86,0,0},
+    {0x0625,0xfe87,0xfe88,0,0},
+    {0x0626,0xfe89,0xfe8a,0xfe8b,0xfe8c},
+    {0x0627,0xfe8d,0xfe8e,0,0},
+    {0x0628,0xfe8f,0xfe90,0xfe91,0xfe92},
+    {0x0629,0xfe93,0xfe94,0,0},
+    {0x062a,0xfe95,0xfe96,0xfe97,0xfe98},
+    {0x062b,0xfe99,0xfe9a,0xfe9b,0xfe9c},
+    {0x062c,0xfe9d,0xfe9e,0xfe9f,0xfea0},
+    {0x062d,0xfea1,0xfea2,0xfea3,0xfea4},
+    {0x062e,0xfea5,0xfea6,0xfea7,0xfea8},
+    {0x062f,0xfea9,0xfeaa,0,0},
+    {0x0630,0xfeab,0xfeac,0,0},
+    {0x0631,0xfead,0xfeae,0,0},
+    {0x0632,0xfeaf,0xfeb0,0,0},
+    {0x0633,0xfeb1,0xfeb2,0xfeb3,0xfeb4},
+    {0x0634,0xfeb5,0xfeb6,0xfeb7,0xfeb8},
+    {0x0635,0xfeb9,0xfeba,0xfebb,0xfebc},
+    {0x0636,0xfebd,0xfebe,0xfebf,0xfec0},
+    {0x0637,0xfec1,0xfec2,0xfec3,0xfec4},
+    {0x0638,0xfec5,0xfec6,0xfec7,0xfec8},
+    {0x0639,0xfec9,0xfeca,0xfecb,0xfecc},
+    {0x063a,0xfecd,0xfece,0xfecf,0xfed0},
+    {0x0641,0xfed1,0xfed2,0xfed3,0xfed4},
+    {0x0642,0xfed5,0xfed6,0xfed7,0xfed8},
+    {0x0643,0xfed9,0xfeda,0xfedb,0xfedc},
+    {0x0644,0xfedd,0xfede,0xfedf,0xfee0},
+    {0x0645,0xfee1,0xfee2,0xfee3,0xfee4},
+    {0x0646,0xfee5,0xfee6,0xfee7,0xfee8},
+    {0x0647,0xfee9,0xfeea,0xfeeb,0xfeec},
+    {0x0648,0xfeed,0xfeee,0,0},
+    {0x0649,0xfeef,0xfef0,0xfbe8,0xfbe9},
+    {0x064a,0xfef1,0xfef2,0xfef3,0xfef4},
+    {0x0671,0xfb50,0xfb51,0,0},
+    {0x0677,0xfbdd,0,0,0},
+    {0x0679,0xfb66,0xfb67,0xfb68,0xfb69},
+    {0x067a,0xfb5e,0xfb5f,0xfb60,0xfb61},
+    {0x067b,0xfb52,0xfb53,0xfb54,0xfb55},
+    {0x067e,0xfb56,0xfb57,0xfb58,0xfb59},
+    {0x067f,0xfb62,0xfb63,0xfb64,0xfb65},
+    {0x0680,0xfb5a,0xfb5b,0xfb5c,0xfb5d},
+    {0x0683,0xfb76,0xfb77,0xfb78,0xfb79},
+    {0x0684,0xfb72,0xfb73,0xfb74,0xfb75},
+    {0x0686,0xfb7a,0xfb7b,0xfb7c,0xfb7d},
+    {0x0687,0xfb7e,0xfb7f,0xfb80,0xfb81},
+    {0x0688,0xfb88,0xfb89,0,0},
+    {0x068c,0xfb84,0xfb85,0,0},
+    {0x068d,0xfb82,0xfb83,0,0},
+    {0x068e,0xfb86,0xfb87,0,0},
+    {0x0691,0xfb8c,0xfb8d,0,0},
+    {0x0698,0xfb8a,0xfb8b,0,0},
+    {0x06a4,0xfb6a,0xfb6b,0xfb6c,0xfb6d},
+    {0x06a6,0xfb6e,0xfb6f,0xfb70,0xfb71},
+    {0x06a9,0xfb8e,0xfb8f,0xfb90,0xfb91},
+    {0x06ad,0xfbd3,0xfbd4,0xfbd5,0xfbd6},
+    {0x06af,0xfb92,0xfb93,0xfb94,0xfb95},
+    {0x06b1,0xfb9a,0xfb9b,0xfb9c,0xfb9d},
+    {0x06b3,0xfb96,0xfb97,0xfb98,0xfb99},
+    {0x06ba,0xfb9e,0xfb9f,0,0},
+    {0x06bb,0xfba0,0xfba1,0xfba2,0xfba3},
+    {0x06be,0xfbaa,0xfbab,0xfbac,0xfbad},
+    {0x06c0,0xfba4,0xfba5,0,0},
+    {0x06c1,0xfba6,0xfba7,0xfba8,0xfba9},
+    {0x06c5,0xfbe0,0xfbe1,0,0},
+    {0x06c6,0xfbd9,0xfbda,0,0},
+    {0x06c7,0xfbd7,0xfbd8,0,0},
+    {0x06c8,0xfbdb,0xfbdc,0,0},
+    {0x06c9,0xfbe2,0xfbe3,0,0},
+    {0x06cb,0xfbde,0xfbdf,0,0},
+    {0x06cc,0xfbfc,0xfbfd,0xfbfe,0xfbff},
+    {0x06d0,0xfbe4,0xfbe5,0xfbe6,0xfbe7},
+    {0x06d2,0xfbae,0xfbaf,0,0},
+    {0x06d3,0xfbb0,0xfbb1,0,0},
+};
+
+static bool in(u32 cp, u32 lo, u32 hi) { return cp >= lo && cp <= hi; }
+
+bool gfx_invisible(u32 cp)
+{
+    return cp < 32 || cp == 0x7f || in(cp,0x200b,0x200f) || in(cp,0x202a,0x202e) ||
+           in(cp,0x2060,0x206f) || in(cp,0xfe00,0xfe0f) || in(cp,0xe0100,0xe01ef);
+}
+
+static bool rtl(u32 cp)
+{
+    return in(cp,0x0590,0x08ff) || in(cp,0xfb1d,0xfdff) || in(cp,0xfe70,0xfefc);
+}
+
+bool gfx_needs_layout(u32 cp) { return rtl(cp) || gfx_mark(cp); }
+
+static const Forms *arabic(u32 cp)
+{
+    int lo = 0, hi = COUNT(forms);
+    while (lo < hi) {
+        int i = lo+(hi-lo)/2;
+        if (cp == forms[i].cp) return &forms[i];
+        if (cp < forms[i].cp) hi = i;
+        else lo = i+1;
+    }
+    return NULL;
+}
+
+static void join(u32 *cp, size_t n)
+{
+    bool previous = false;
+    for (size_t i = 0; i < n; i++) {
+        if (gfx_mark(cp[i])) continue;
+        const Forms *f = cp[i] <= 0x6ff ? arabic(cp[i]) : NULL;
+        if (!f) {
+            previous = cp[i] == 0x0640 || cp[i] == 0x200d;
+            continue;
+        }
+        size_t j = i+1;
+        while (j < n && gfx_mark(cp[j])) j++;
+        const Forms *next = j < n ? arabic(cp[j]) : NULL;
+        bool before = previous && f->final;
+        bool after = f->initial && j < n && ((next && next->final) || cp[j] == 0x0640 || cp[j] == 0x200d);
+        if (cp[i] == 0x0644 && j == i+1 && j < n) {
+            u32 a = cp[j];
+            u32 lig = a == 0x0622 ? 0xfef5 : a == 0x0623 ? 0xfef7 :
+                      a == 0x0625 ? 0xfef9 : a == 0x0627 ? 0xfefb : 0;
+            if (lig) {
+                cp[i] = lig+before;
+                cp[j] = 0xfeff;
+                i = j;
+                previous = false;
+                continue;
+            }
+        }
+        u32 form = before ? (after ? f->medial : f->final) : (after ? f->initial : f->iso);
+        if (form) cp[i] = form;
+        previous = f->initial != 0;
+    }
+}
+
+static int direction(u32 cp)
+{
+    if (in(cp,'0','9') || in(cp,0x660,0x669) || in(cp,0x6f0,0x6f9)) return 2;
+    if (rtl(cp)) return -1;
+    if (in(cp,'A','Z') || in(cp,'a','z') || in(cp,0x00c0,0x058f) ||
+        in(cp,0x0900,0x1fff) || in(cp,0x2e80,0xd7ff)) return 1;
+    return 0;
+}
+
+static void flip(u32 *cp, size_t n)
+{
+    for (size_t i = 0; i < n/2; i++) {
+        u32 t = cp[i];
+        cp[i] = cp[n-i-1];
+        cp[n-i-1] = t;
+    }
+}
+
+static void flip_clusters(u32 *cp, size_t n)
+{
+    for (size_t i = 0; i < n;) {
+        size_t end = i+1;
+        while (end < n && gfx_mark(cp[end])) end++;
+        flip(cp+i,end-i);
+        i = end;
+    }
+    flip(cp,n);
+}
+
+static u32 mirror(u32 cp)
+{
+    switch (cp) {
+    case '(': return ')'; case ')': return '(';
+    case '[': return ']'; case ']': return '[';
+    case '{': return '}'; case '}': return '{';
+    case '<': return '>'; case '>': return '<';
+    default: return cp;
+    }
+}
+
+size_t gfx_visual_order(u32 *cp, size_t n)
+{
+    join(cp,n);
+    size_t count = 0;
+    int base = 1;
+    bool first = true;
+    for (size_t i = 0; i < n; i++) {
+        if (cp[i] == 0xfeff || (cp[i] != '\t' && gfx_invisible(cp[i]))) continue;
+        cp[count++] = cp[i];
+        int dir = gfx_mark(cp[i]) ? 0 : direction(cp[i]);
+        if (first && (dir == 1 || dir == -1)) { base = dir; first = false; }
+    }
+    for (size_t i = 0; i < count;) {
+        size_t end = i+1;
+        int dir = direction(cp[i]);
+        if (!dir) dir = base;
+        while (end < count) {
+            if (gfx_mark(cp[end])) { end++; continue; }
+            int next = direction(cp[end]);
+            if (!next) {
+                size_t j = end+1;
+                while (j < count && !direction(cp[j])) j++;
+                int after = j < count ? direction(cp[j]) : base;
+                next = dir == after ? dir : base;
+            }
+            if ((dir < 0) != (next < 0)) break;
+            end++;
+        }
+        if (dir < 0)
+            for (size_t j = i; j < end; j++) cp[j] = mirror(cp[j]);
+        if ((base > 0) == (dir < 0)) flip_clusters(cp+i,end-i);
+        i = end;
+    }
+    if (base < 0) flip_clusters(cp,count);
+    return count;
+}

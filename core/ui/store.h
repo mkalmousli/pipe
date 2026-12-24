@@ -1,0 +1,49 @@
+// What stays on this computer: settings, subscriptions, history, saved videos, searches, the last feed.
+// All of it belongs to the main thread; reading and writing the file happens on the store's own thread.
+#ifndef UI_STORE_H
+#define UI_STORE_H
+#include "../../abi/pipe_abi.h"
+#include "item.h"
+
+enum { STORE_HISTORY = 400, STORE_SAVED = 1000, STORE_SUBS = 500, STORE_SEARCHES = 30, STORE_FEED = 60 };
+typedef struct Settings {
+    int max_height;            // 0 automatic
+    bool light, captions, autoplay, saver, muted;
+    float volume;              // 0..1
+    char caption_lang[24];     // the language chosen last
+} Settings;
+typedef struct StoreFile StoreFile;
+typedef struct Store {
+    Settings set;
+    Items subs, history, saved;   // newest first
+    Items feed;                   // shown at once at the next start
+    i64 feed_at;
+    char *searches[STORE_SEARCHES];
+    int n_searches;
+    u32 topics;                   // bit per topic of the table in strings.h
+    bool dirty;
+    u64 dirty_at;
+    StoreFile *file;
+} Store;
+
+void store_init(Store *s);                       // defaults
+void store_open(Store *s, PipeHost *host);       // starts the thread and reading
+bool store_loaded(Store *s);                     // takes over what was read; true once that is done or unnecessary
+void store_adopt(Store *s, const J *o);          // state from another core wins over the file
+void store_changed(Store *s);
+u64 store_tick(Store *s, u64 now);               // saves when it is time; ns until it wants to be called again
+void store_shutdown(Store *s, bool save);        // does not wait
+bool store_stopped(const Store *s);
+void store_free(Store *s);                       // waits for the last write
+void store_json(Buf *b, const Store *s);         // one object
+void store_parse(Store *s, const J *o);
+
+void store_watched(Store *s, const Item *it, i64 pos_us);   // to the top of the history
+const Item *store_history(const Store *s, Str key);
+bool store_toggle_saved(Store *s, const Item *it);          // true: now saved
+bool store_toggle_sub(Store *s, const XVideo *v);           // by v->channel_url; true: now subscribed
+bool store_has_sub(const Store *s, Str channel_url);
+void store_searched(Store *s, Str text);
+void store_search_remove(Store *s, int i);
+void store_clear_history(Store *s);              // videos and searches
+#endif

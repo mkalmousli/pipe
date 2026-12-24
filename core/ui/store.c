@@ -1,0 +1,212 @@
+// The kept lists and their JSON form.
+#include "store.h"
+
+#include <math.h>
+#include <stdlib.h>
+
+#include "store_file.h"
+#include "strings.h"
+
+void store_init(Store *s)
+{
+    *s = (Store){.set = {.captions = false, .autoplay = true, .volume = 1}};
+}
+
+void store_changed(Store *s)
+{
+    if (!s->dirty)
+        s->dirty_at = now_ns();
+    s->dirty = true;
+}
+
+static void searches_json(Buf *b, const Store *s)
+{
+    buf_str(b, "[");
+    for (int i = 0; i < s->n_searches; i++) {
+        if (i)
+            buf_str(b, ",");
+        buf_json_str(b, str(s->searches[i]));
+    }
+    buf_str(b, "]");
+}
+
+void store_json(Buf *b, const Store *s)
+{
+    const Settings *t = &s->set;
+    buf_fmt(b, "{\"version\":1,\"settings\":{\"max_height\":%d,\"light\":%s,\"captions\":%s,\"autoplay\":%s,"
+               "\"saver\":%s,\"muted\":%s,\"volume\":%d,\"caption_lang\":",
+            t->max_height, t->light ? "true" : "false", t->captions ? "true" : "false",
+            t->autoplay ? "true" : "false", t->saver ? "true" : "false", t->muted ? "true" : "false",
+            (int)lroundf(t->volume * 1000));
+    buf_json_str(b, str(t->caption_lang));
+    buf_str(b, "},\"topics\":[");
+    for (int i = 0, any = 0; i < UI_TOPICS; i++)
+        if (s->topics & (1u << i)) {
+            if (any++)
+                buf_str(b, ",");
+            buf_json_str(b, str(ui_topic_key(i)));
+        }
+    buf_str(b, "],\"subscriptions\":");
+    items_json(b, &s->subs, STORE_SUBS);
+    buf_str(b, ",\"history\":");
+    items_json(b, &s->history, STORE_HISTORY);
+    buf_str(b, ",\"saved\":");
+    items_json(b, &s->saved, STORE_SAVED);
+    buf_str(b, ",\"searches\":");
+    searches_json(b, s);
+    buf_fmt(b, ",\"feed_at\":%lld,\"feed\":", (long long)s->feed_at);
+    items_json(b, &s->feed, STORE_FEED);
+    buf_str(b, "}");
+}
+
+static void clear(Store *s)
+{
+    items_clear(&s->subs);
+    items_clear(&s->history);
+    items_clear(&s->saved);
+    items_clear(&s->feed);
+    while (s->n_searches)
+        free(s->searches[--s->n_searches]);
+}
+
+void store_parse(Store *s, const J *o)
+{
+    clear(s);
+    const J *t = json_get(o, "settings");
+    Settings def = {.autoplay = true, .volume = 1}, *set = &s->set;
+    *set = def;
+    set->max_height = (int)CLAMP(json_int(t, "max_height", 0), 0, 4320);
+    set->light = json_bool(t, "light", def.light);
+    set->captions = json_bool(t, "captions", def.captions);
+    set->autoplay = json_bool(t, "autoplay", def.autoplay);
+    set->saver = json_bool(t, "saver", def.saver);
+    set->muted = json_bool(t, "muted", def.muted);
+    set->volume = (float)CLAMP(json_int(t, "volume", 1000), 0, 1000) / 1000;
+    Arena a = {0};
+    scopy(set->caption_lang, sizeof set->caption_lang, str_c(&a, json_str(t, "caption_lang")));
+    s->topics = 0;
+    const J *topics = json_get(o, "topics");
+    for (const J *e = topics && topics->kind == J_ARR ? topics->child : NULL; e; e = e->next)
+        for (int i = 0; i < UI_TOPICS; i++)
+            if (e->kind == J_STR && str_eq(e->str, str(ui_topic_key(i))))
+                s->topics |= 1u << i;
+    items_parse(&s->subs, json_get(o, "subscriptions"), STORE_SUBS);
+    items_parse(&s->history, json_get(o, "history"), STORE_HISTORY);
+    items_parse(&s->saved, json_get(o, "saved"), STORE_SAVED);
+    items_parse(&s->feed, json_get(o, "feed"), STORE_FEED);
+    s->feed_at = MAX(json_int(o, "feed_at", 0), 0);
+    const J *searches = json_get(o, "searches");
+    for (const J *e = searches && searches->kind == J_ARR ? searches->child : NULL;
+         e && s->n_searches < STORE_SEARCHES; e = e->next)
+        if (e->kind == J_STR && e->str.n && e->str.n < 512)
+            s->searches[s->n_searches++] = xstrdup(str_c(&a, e->str));
+    arena_free(&a);
+}
+
+void store_free(Store *s)
+{
+    store_file_free(s->file);
+    clear(s);
+    *s = (Store){0};
+}
+
+const Item *store_history(const Store *s, Str key)
+{
+    int i = items_find(&s->history, key);
+    return i < 0 ? NULL : s->history.v[i];
+}
+
+void store_watched(Store *s, const Item *it, i64 pos_us)
+{
+    Item *copy = item_dup(it);
+    copy->pos_us = MAX(pos_us, 0);
+    copy->at = wall_s();
+    items_remove(&s->history, items_find(&s->history, item_key(&it->v)));
+    items_insert(&s->history, 0, copy);
+    items_trim(&s->history, STORE_HISTORY);
+    store_changed(s);
+}
+
+bool store_toggle_saved(Store *s, const Item *it)
+{
+    int i = items_find(&s->saved, item_key(&it->v));
+    store_changed(s);
+    if (i >= 0) {
+        items_remove(&s->saved, i);
+        return false;
+    }
+    Item *copy = item_dup(it);
+    copy->at = wall_s();
+    items_insert(&s->saved, 0, copy);
+    items_trim(&s->saved, STORE_SAVED);
+    return true;
+}
+
+static int find_sub(const Store *s, Str url)
+{
+    for (int i = 0; url.n && i < s->subs.n; i++)
+        if (str_eq(s->subs.v[i]->v.url, url))
+            return i;
+    return -1;
+}
+
+bool store_has_sub(const Store *s, Str channel_url)
+{
+    return find_sub(s, channel_url) >= 0;
+}
+
+bool store_toggle_sub(Store *s, const XVideo *v)
+{
+    if (!v->channel_url.n)
+        return false;
+    store_changed(s);
+    int i = find_sub(s, v->channel_url);
+    if (i >= 0) {
+        items_remove(&s->subs, i);
+        return false;
+    }
+    XVideo c = {.url = v->channel_url, .title = v->channel, .channel = v->channel, .channel_url = v->channel_url,
+                .thumb = v->thumb, .duration_s = -1, .views = -1, .is_list = true};
+    Item *it = item_new(&c);
+    it->at = wall_s();
+    items_insert(&s->subs, 0, it);
+    items_trim(&s->subs, STORE_SUBS);
+    return true;
+}
+
+void store_search_remove(Store *s, int i)
+{
+    if (i < 0 || i >= s->n_searches)
+        return;
+    free(s->searches[i]);
+    s->n_searches--;
+    memmove(s->searches + i, s->searches + i + 1, (size_t)(s->n_searches - i) * sizeof *s->searches);
+    store_changed(s);
+}
+
+void store_searched(Store *s, Str text)
+{
+    text = str_trim(text);
+    if (!text.n || text.n >= 512)
+        return;
+    Arena a = {0};
+    char *copy = xstrdup(str_c(&a, text));
+    arena_free(&a);
+    for (int i = 0; i < s->n_searches; i++)
+        if (!strcmp(s->searches[i], copy))
+            store_search_remove(s, i--);
+    if (s->n_searches == STORE_SEARCHES)
+        store_search_remove(s, STORE_SEARCHES - 1);
+    memmove(s->searches + 1, s->searches, (size_t)s->n_searches * sizeof *s->searches);
+    s->searches[0] = copy;
+    s->n_searches++;
+    store_changed(s);
+}
+
+void store_clear_history(Store *s)
+{
+    items_clear(&s->history);
+    while (s->n_searches)
+        free(s->searches[--s->n_searches]);
+    store_changed(s);
+}

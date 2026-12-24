@@ -1,0 +1,65 @@
+# A tag such as v2026.12.24 makes a release. Installed copies of pipe find it by themselves and take it over while
+# they run, so tag only what is good.
+name: release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+
+env:
+  PIPE_FEED: https://github.com/${{ github.repository }}/releases/latest/download
+  PIPE_UPDATE_PUBKEY: ${{ vars.PIPE_UPDATE_PUBKEY }}
+
+jobs:
+  number:
+    runs-on: ubuntu-24.04
+    outputs: { build: "${{ steps.n.outputs.build }}" }
+    steps:
+      - id: n
+        run: echo "build=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: number
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04   # its older glibc makes the program start on older systems too
+    timeout-minutes: 60
+    env: { PIPE_BUILD: "${{ needs.number.outputs.build }}", PIPE_KIT: /kit, DEBIAN_FRONTEND: noninteractive }
+    steps:
+      - name: Packages
+        run: |
+          apt-get update -q
+          apt-get install -qy --no-install-recommends ca-certificates curl gnupg
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg
+          echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main" > /etc/apt/sources.list.d/llvm.list
+          apt-get update -q
+          apt-get install -qy --no-install-recommends build-essential clang-18 lld-18 llvm-18 git python3 python3-pip ninja-build pkg-config \
+            xz-utils bzip2 libx11-dev libxi-dev libxss-dev libxcursor-dev libgl-dev libegl-dev libgles-dev libasound2-dev libpulse-dev
+          pip3 install -q meson==1.9.1
+          for t in clang ld.lld llvm-ar llvm-ranlib llvm-strip llvm-nm; do ln -sf "/usr/bin/$t-18" "/usr/local/bin/$t"; done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: /kit, key: "kit-linux-22.04-${{ hashFiles('tools/kit*') }}" }
+      - run: test -n "$PIPE_UPDATE_PUBKEY"
+      - run: make release
+      - run: tools/dist_linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: linux, path: out/dist/*, retention-days: 7 }
+
+  # The only job that sees the keys. It runs nothing that was downloaded.
+  publish:
+    needs: [number, linux]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: in }
+      - name: Sign and publish
+        env:
+          BUILD: ${{ needs.number.outputs.build }}
+          RELEASE_KEY: ${{ secrets.PIPE_RELEASE_KEY }}
+          KEYSTORE: ${{ secrets.PIPE_KEYSTORE }}
+          KEYSTORE_PASS: ${{ secrets.PIPE_KEYSTORE_PASS }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: tools/publish.sh

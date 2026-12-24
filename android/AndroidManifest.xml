@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.pipe">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+  <uses-feature android:name="android.software.leanback" android:required="false" />
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+  <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+  <application android:label="Pipe" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+      android:banner="@drawable/banner" android:theme="@style/Pipe" android:hasCode="true" android:extractNativeLibs="true"
+      android:allowBackup="false" android:appCategory="video" android:enableOnBackInvokedCallback="true"
+      android:resizeableActivity="true">
+    <activity android:name=".Main" android:exported="true" android:launchMode="singleTask"
+        android:supportsPictureInPicture="true" android:windowSoftInputMode="stateHidden|adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale|fontWeightAdjustment|grammaticalGender|locale|layoutDirection|colorMode|mcc|mnc">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+        <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" />
+        <data android:scheme="http" />
+        <data android:host="youtube.com" />
+        <data android:host="www.youtube.com" />
+        <data android:host="m.youtube.com" />
+        <data android:host="music.youtube.com" />
+        <data android:host="youtu.be" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity>
+    <service android:name=".Play" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+    <receiver android:name=".Install" android:exported="false" />
+  </application>
+</manifest>

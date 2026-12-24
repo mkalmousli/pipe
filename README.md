@@ -1,0 +1,77 @@
+<div align="center">
+<img src="assets/pipe.svg" width="96" alt="">
+
+# pipe
+
+**A small, fast video client written in C. It updates itself while your video keeps playing.**
+
+[![build](https://github.com/mkalmousli/pipe/actions/workflows/ci.yml/badge.svg)](https://github.com/mkalmousli/pipe/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/mkalmousli/pipe?label=release&color=ffbd4a)](https://github.com/mkalmousli/pipe/releases/latest)
+[![licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
+
+<img src="docs/images/desktop.webp" width="860" alt="A video page on the desktop">
+
+<img src="docs/images/tv.webp" width="610" alt="The home page on a TV, driven by a remote">&nbsp;<img src="docs/images/phone.webp" width="164" alt="A video page on a phone">
+
+<sub>The desktop, TV and phone layouts, drawn by pipe with made-up videos.</sub>
+</div>
+
+## What it does
+
+- **Plays** YouTube, the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports, and direct HLS and MP4 links such as
+  Cloudflare Stream.
+- **No account.** Subscriptions, history and saved videos stay in a file on your device.
+- **One interface** for mouse, touch and remote control.
+- **Starts playing early.** It begins with the first usable link and switches to longer-lasting ones unnoticed.
+- **Follows the sites.** The official yt-dlp nightly builds are fetched, checked and tried out in the background. Nothing in
+  the C code knows how a web site works.
+- **Updates in place.** A new version takes over between two frames. The picture stays, the sound does not break.
+
+## Install
+
+**Linux, x86-64**, glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later):
+
+```sh
+curl -fsSL https://github.com/mkalmousli/pipe/releases/latest/download/install.sh | sh
+```
+
+It installs for your user only, needs no root, and adds a menu entry. To remove it, run the same script with `--remove`.
+You install once; app and extractor updates then arrive by themselves.
+
+## Where it runs
+
+| System | State |
+|---|---|
+| Linux (X11, or Wayland through XWayland) | works |
+| Android and Android TV | in progress |
+| Windows | code is there, not built or tested as a whole yet |
+| macOS | code is there, never built yet |
+
+## How the update works
+
+The installed program is a thin shell. Everything you see and hear is one signed file, the core. When a new core is
+released, pipe checks its signature, loads it beside the running one and lets it prepare while the old one keeps drawing.
+Then it swaps them between two frames. A video that is playing stays with the old code until it ends. A core that crashes
+is dropped at the next start and never tried again. More in [docs/UPDATES.md](docs/UPDATES.md).
+
+## Build
+
+```sh
+make kit     # once: FFmpeg, dav1d, Python, QuickJS
+make         # build
+make run     # start it
+make test    # tests under address, undefined-behaviour and thread sanitizers
+```
+
+[docs/BUILD.md](docs/BUILD.md) lists the packages. To find your way around, start with
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the rules for changes, for people and for coding agents, are in
+[AGENTS.md](AGENTS.md).
+
+If a site stops working, it is nearly always fixed in yt-dlp first, and pipe picks that up by itself.
+
+## Licence
+
+pipe is free software under the [GNU GPL, version 3 or later](LICENSE). The parts it builds on and their licences are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).
+
+pipe is not affiliated with YouTube, Google, Cloudflare or the yt-dlp project. Please follow the terms of the sites you use.

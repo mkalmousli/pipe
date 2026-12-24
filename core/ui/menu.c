@@ -1,0 +1,197 @@
+// Menus: a small panel beside its button, a sheet from below on phones.
+#include <math.h>
+#include <stdlib.h>
+
+#include "ui.h"
+
+typedef struct Entry { int icon; Str label, value; bool on; int action; } Entry;
+enum { A_SAVE = 1, A_CHANNEL, A_COPY, A_BROWSER, A_FORGET, A_QUALITY, A_SPEED, A_CAPTIONS, A_PICK = 100 };
+enum { MAX_ENTRIES = MAX_TRACKS + 4 };
+static const float speeds[] = {0.5f, 0.75f, 1, 1.25f, 1.5f, 1.75f, 2, 2.5f, 3};
+
+void menu_end(Ui *ui)
+{
+    free(ui->menu.item);
+    ui->menu = (Menu){0};
+}
+
+void menu_video(Ui *ui, const Item *it, int place, float x, float y)
+{
+    menu_end(ui);
+    ui->menu = (Menu){.kind = MENU_VIDEO, .item = item_dup(it), .place = place, .x = x, .y = y, .back = ui->focus};
+    ui->focus = 0;
+    ui_need(ui, 0);
+}
+
+void menu_open(Ui *ui, MenuKind kind)
+{
+    u64 back = ui->menu.kind ? ui->menu.back : ui->focus;
+    float x = ui->menu.kind ? ui->menu.x : ui->in.click_x, y = ui->menu.kind ? ui->menu.y : ui->in.click_y;
+    menu_end(ui);
+    ui->menu = (Menu){.kind = kind, .back = back, .x = x, .y = y};
+    ui->focus = 0;
+    ui_need(ui, 0);
+}
+
+static Str speed_name(Ui *ui, float r)
+{
+    return r == 1 ? T(T_NORMAL) : str(arena_fmt(&ui->frame, "%g×", (double)r));
+}
+
+static Str quality_name(Ui *ui)
+{
+    const Watch *w = &ui->w;
+    Str now = w->ps.height > 0 ? str(arena_fmt(&ui->frame, "%dp", w->ps.height)) : S("");
+    if (w->max_height > 0)
+        return str(arena_fmt(&ui->frame, "%dp", w->max_height));
+    return now.n ? str(arena_fmt(&ui->frame, "%s (%s)", ui_text(T_AUTO), now.p)) : T(T_AUTO);
+}
+
+static int entries(Ui *ui, Entry *e)
+{
+    const Menu *m = &ui->menu;
+    const Watch *w = &ui->w;
+    int n = 0;
+    switch (m->kind) {
+    case MENU_VIDEO: {
+        bool saved = items_find(&ui->store.saved, item_key(&m->item->v)) >= 0;
+        e[n++] = (Entry){saved ? IC_SAVED : IC_SAVE, T(saved ? T_REMOVE_SAVED : T_SAVE), {0}, false, A_SAVE};
+        if (m->item->v.channel_url.n)
+            e[n++] = (Entry){IC_USER, T(T_GO_CHANNEL), {0}, false, A_CHANNEL};
+        e[n++] = (Entry){IC_LINK, T(T_COPY_LINK), {0}, false, A_COPY};
+        if (!ui->tv)
+            e[n++] = (Entry){IC_GLOBE, T(T_OPEN_BROWSER), {0}, false, A_BROWSER};
+        if (m->place == CARD_HISTORY)
+            e[n++] = (Entry){IC_TRASH, T(T_REMOVE_HISTORY), {0}, false, A_FORGET};
+        break;
+    }
+    case MENU_PLAYER:
+        e[n++] = (Entry){IC_TUNE, T(T_QUALITY), quality_name(ui), false, A_QUALITY};
+        e[n++] = (Entry){IC_FORWARD, T(T_SPEED), speed_name(ui, w->rate), false, A_SPEED};
+        e[n++] = (Entry){IC_CAPTIONS, T(T_CAPTIONS), w->track >= 0 ? str(w->tracks[w->track].name) : T(w->n_tracks ? T_OFF : T_NO_CAPTIONS),
+                         false, A_CAPTIONS};
+        break;
+    case MENU_QUALITY:
+        e[n++] = (Entry){-1, T(T_AUTO), {0}, w->max_height <= 0, A_PICK};
+        for (int i = 0; i < w->n_heights; i++)
+            e[n++] = (Entry){-1, str(arena_fmt(&ui->frame, "%dp", w->heights[i])), {0}, w->max_height == w->heights[i], A_PICK + 1 + i};
+        break;
+    case MENU_SPEED:
+        for (int i = 0; i < COUNT(speeds); i++)
+            e[n++] = (Entry){-1, speed_name(ui, speeds[i]), {0}, fabsf(w->rate - speeds[i]) < 0.01f, A_PICK + i};
+        break;
+    case MENU_CAPTIONS:
+        e[n++] = (Entry){-1, T(T_OFF), {0}, w->track < 0, A_PICK};
+        for (int i = 0; i < w->n_tracks; i++)
+            e[n++] = (Entry){-1, str(w->tracks[i].name), w->tracks[i].automatic ? T(T_AUTO_CAPTION) : S(""), w->track == i, A_PICK + 1 + i};
+        break;
+    case MENU_NONE: break;
+    }
+    return n;
+}
+
+static void act(Ui *ui, int a)
+{
+    Menu *m = &ui->menu;
+    ui->menu_close = true;
+    switch (a) {
+    case A_SAVE: ui_toast(ui, store_toggle_saved(&ui->store, m->item) ? T_NOW_SAVED : T_NOW_UNSAVED); return;
+    case A_CHANNEL: open_channel(ui, &m->item->v); return;
+    case A_COPY:
+        ui->host->set_clipboard(ui->host, m->item->v.url.p);
+        ui_toast(ui, T_COPIED);
+        return;
+    case A_BROWSER: ui->host->open_url(ui->host, m->item->v.url.p); return;
+    case A_FORGET:
+        items_remove(&ui->store.history, items_find(&ui->store.history, item_key(&m->item->v)));
+        store_changed(&ui->store);
+        return;
+    case A_QUALITY: ui->menu_next = MENU_QUALITY; return;
+    case A_SPEED: ui->menu_next = MENU_SPEED; return;
+    case A_CAPTIONS: ui->menu_next = ui->w.n_tracks ? MENU_CAPTIONS : MENU_NONE; return;
+    default: break;
+    }
+    a -= A_PICK;
+    if (m->kind == MENU_QUALITY)
+        watch_quality(ui, a ? ui->w.heights[MIN(a, ui->w.n_heights) - 1] : -1);
+    else if (m->kind == MENU_SPEED)
+        watch_rate(ui, speeds[CLAMP(a, 0, COUNT(speeds) - 1)]);
+    else if (m->kind == MENU_CAPTIONS)
+        watch_track(ui, a - 1);
+}
+
+static void finish(Ui *ui)
+{
+    MenuKind next = ui->menu_next;
+    ui->menu_next = MENU_NONE;
+    ui->menu_close = false;
+    if (next) {
+        menu_open(ui, next);
+    } else if (ui->menu.kind) {
+        u64 back = ui->menu.back;
+        menu_end(ui);
+        if (back)
+            focus_set(ui, back);
+        ui->ring_t = 0;
+    }
+    ui_need(ui, 0);
+}
+
+void menu_draw(Ui *ui)
+{
+    Menu *m = &ui->menu;
+    if (ui->menu_close || ui->menu_next)
+        finish(ui);
+    if (!m->kind)
+        return;
+    Entry *e = arena_alloc(&ui->frame, MAX_ENTRIES * sizeof *e);
+    int n = entries(ui, e);
+    bool sheet = !ui->wide;
+    float row = UX(48), pad = UX(8), w = sheet ? ui->W : UX(320), edge = UX(ui->tv ? 32 : 12);
+    float h = fminf((float)n * row, ui->H * 0.62f), bottom = sheet ? ui->in_b + pad : pad;
+    Rect r = {CLAMP(m->x - w / 2, edge, fmaxf(edge, ui->W - w - edge)), m->y, w, h + pad + bottom};
+    if (sheet)
+        r = (Rect){0, ui->H - r.h, w, r.h};
+    else if (m->kind != MENU_VIDEO)
+        r.y = m->y - r.h - UX(28);
+    r.y = roundf(CLAMP(r.y, edge * !sheet, fmaxf(0, ui->H - r.h - edge * !sheet)));
+    ui->layer = 1;
+    ui->group = GROUP_PAGE + 9;
+    if (sheet || ui->tv)
+        gfx_rect(ui->g, (Rect){0, 0, ui->W, ui->H}, 0, 0x00000080);
+    gfx_shadow(ui->g, r, UX(16), UX(28), ui->t->shadow);
+    gfx_rect(ui->g, r, sheet ? 0 : UX(14), ui->t->surface);
+    if (!sheet)
+        gfx_border(ui->g, r, UX(14), fmaxf(1, UX(1)), ui->t->line);
+    hit(ui, ID("menu"), r, HIT_BLOCK);
+    Rect view = {r.x, r.y + pad, r.w, h};
+    float off = area_begin(ui, &m->scroll, view, false);
+    int chosen = 0;
+    for (int i = 0; i < n; i++) {
+        Rect line = {r.x + pad, view.y + (float)i * row - off, r.w - 2 * pad, row};
+        u64 id = id_at(ID("entry"), (u64)(i + 100 * (int)m->kind));
+        u32 st = hit(ui, id, line, HIT_FOCUS | (e[i].on || !i ? HIT_FIRST : 0));
+        if (st & CLICKED)
+            chosen = e[i].action;
+        if (!visible(ui, line))
+            continue;
+        if (st & (HOT | HELD))
+            gfx_rect(ui->g, line, UX(10), ui->t->raised);
+        float x = line.x + UX(12), cy = line.y + row / 2, th = text_h(ui, FONT_REGULAR, TS_BODY);
+        int icon = e[i].on ? IC_CHECK : e[i].icon;
+        if (icon >= 0)
+            draw_icon(ui, (Icon)icon, x + UX(10), cy, UX(20), e[i].on ? ui->t->accent_text : ui->t->text2);
+        float vw = e[i].value.n ? fminf(text_w(ui, FONT_REGULAR, TS_SMALL, e[i].value), line.w * 0.5f) : 0;
+        draw_line(ui, FONT_REGULAR, TS_BODY, x + UX(34), cy - th / 2, line.w - UX(58) - vw, ui->t->text, e[i].label);
+        if (vw > 0)
+            draw_line(ui, FONT_REGULAR, TS_SMALL, line.x + line.w - UX(12) - vw, cy - text_h(ui, FONT_REGULAR, TS_SMALL) / 2, vw,
+                      ui->t->text3, e[i].value);
+    }
+    area_end(ui, (float)n * row);
+    ui->layer = 0;
+    ui->group = GROUP_PAGE;
+    if (chosen) {
+        act(ui, chosen);
+        ui_need(ui, 0);
+    }
+}

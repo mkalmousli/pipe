@@ -1,0 +1,290 @@
+// What each key does. The remote of a TV sends the same keys as a keyboard.
+#include <math.h>
+
+#include "ui.h"
+
+#define SCRUB ID("scrub")
+#define SECOND ((i64)1000000)
+
+static bool move_focus(Ui *ui, Dir dir)
+{
+    FocusItem items[MAX_HITS];
+    int n = 0;
+    bool known = false;
+    for (int i = 0; i < ui->n_hits; i++) {
+        const Hit *h = &ui->hits[i];
+        if (h->layer != ui->top_layer || !(h->flags & HIT_FOCUS))
+            continue;
+        items[n++] = (FocusItem){h->id, h->r, h->group, (h->flags & HIT_ENTRY) != 0};
+        known |= h->id == ui->focus;
+    }
+    bool shown = ui->tv || ui->in.keys;
+    ui->in.keys = true;
+    if (!known || !shown) {
+        // Start at the first thing that is really in sight.
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < ui->n_hits; i++) {
+                const Hit *h = &ui->hits[i];
+                if (h->layer == ui->top_layer && (h->flags & HIT_FOCUS) && (pass || h->group >= GROUP_PAGE) &&
+                    inside(h->clip, h->r.x + h->r.w / 2, h->r.y + h->r.h / 2)) {
+                    if (known && inside(h->clip, h->r.x, h->r.y) && h->id != ui->focus && ui->focus)
+                        continue;
+                    focus_set(ui, h->id);
+                    return true;
+                }
+            }
+        return false;
+    }
+    u64 to = focus_move(items, n, ui->focus, dir);
+    if (!to)
+        return false;
+    focus_set(ui, to);
+    return true;
+}
+
+static void tab(Ui *ui, bool backwards)
+{
+    int at = -1, n = 0, last = -1, prev = -1, next = -1, first = -1;
+    for (int i = 0; i < ui->n_hits; i++) {
+        const Hit *h = &ui->hits[i];
+        if (h->layer != ui->top_layer || !(h->flags & HIT_FOCUS))
+            continue;
+        if (first < 0)
+            first = i;
+        if (at >= 0 && next < 0)
+            next = i;
+        if (h->id == ui->focus && ui->focus) {
+            at = i;
+            prev = last;
+        }
+        last = i;
+        n++;
+    }
+    if (!n)
+        return;
+    int to = backwards ? (prev >= 0 ? prev : last) : (next >= 0 ? next : first);
+    ui->in.keys = true;
+    focus_set(ui, ui->hits[to].id);
+}
+
+static bool scroll_page(Ui *ui, int key)
+{
+    Page *p = page_top(ui);
+    float view = ui->view.h * 0.85f;
+    switch (key) {
+    case PIPE_KEY_PAGE_DOWN: scroll_wheel(&p->scroll, view); return true;
+    case PIPE_KEY_PAGE_UP: scroll_wheel(&p->scroll, -view); return true;
+    case PIPE_KEY_HOME: scroll_to(&p->scroll, 0); return true;
+    case PIPE_KEY_END: scroll_to(&p->scroll, p->scroll.max); return true;
+    default: return false;
+    }
+}
+
+static void step_rate(Ui *ui, int dir)
+{
+    static const float steps[] = {0.25f, 0.5f, 0.75f, 1, 1.25f, 1.5f, 1.75f, 2, 2.5f, 3};
+    int at = 3;
+    for (int i = 0; i < COUNT(steps); i++)
+        if (fabsf(steps[i] - ui->w.rate) < 0.01f)
+            at = i;
+    watch_rate(ui, steps[CLAMP(at + dir, 0, COUNT(steps) - 1)]);
+}
+
+// Keys of a remote or a media keyboard: they work wherever the viewer is.
+static bool media_key(Ui *ui, int key)
+{
+    switch (key) {
+    case PIPE_KEY_PLAY_PAUSE: watch_pause(ui, !ui->w.paused); return true;
+    case PIPE_KEY_PLAY: watch_pause(ui, false); return true;
+    case PIPE_KEY_PAUSE:
+    case PIPE_KEY_STOP: watch_pause(ui, true); return true;
+    case PIPE_KEY_NEXT: watch_play_next(ui); return true;
+    case PIPE_KEY_PREV: watch_seek(ui, 0); return true;
+    case PIPE_KEY_REWIND: watch_jump(ui, -10); return true;
+    case PIPE_KEY_FORWARD: watch_jump(ui, 10); return true;
+    default: return false;
+    }
+}
+
+static bool letter_key(Ui *ui, const PipeEvent *e)
+{
+    Watch *w = &ui->w;
+    bool shift = e->mods & PIPE_MOD_SHIFT;
+    if (e->key >= '0' && e->key <= '9') {
+        if (w->ps.duration_us > 0)
+            watch_seek(ui, w->ps.duration_us / 10 * (e->key - '0'));
+        return true;
+    }
+    switch (e->key) {
+    case PIPE_KEY_SPACE:
+    case 'k': watch_pause(ui, !w->paused); return true;
+    case 'j': watch_jump(ui, -10); return true;
+    case 'l': watch_jump(ui, 10); return true;
+    case 'm': watch_mute(ui, !ui->store.set.muted); return true;
+    case 'c': watch_track(ui, w->track >= 0 ? -1 : -2); return true;
+    case 'n': watch_play_next(ui); return true;
+    case 'f':
+        if (!watch_shown(ui))
+            open_item(ui, w->video);
+        watch_immersive(ui, !w->immersive);
+        return true;
+    case 'i':
+        if (watch_shown(ui))
+            nav_back(ui, false);
+        else
+            open_item(ui, w->video);
+        return true;
+    case '<': step_rate(ui, -1); return true;
+    case '>': step_rate(ui, 1); return true;
+    case ',':
+    case '.':
+        if (shift)
+            step_rate(ui, e->key == '.' ? 1 : -1);
+        return shift;
+    default: return false;
+    }
+}
+
+// Arrows and OK on the video page.
+static bool page_key(Ui *ui, int key)
+{
+    Watch *w = &ui->w;
+    int dir = key == PIPE_KEY_LEFT ? -1 : key == PIPE_KEY_RIGHT ? 1 : 0;
+    bool scrub = ui->focus == SCRUB && (ui->tv || ui->in.keys);
+    if (dir && scrub) {
+        watch_jump(ui, dir * (ui->tv ? 10 : 5));
+        return true;
+    }
+    if (ui->tv) {
+        if (controls_up(ui))
+            return false;
+        if (dir) {
+            watch_jump(ui, dir * 10);
+            focus_set(ui, SCRUB);
+        } else if (key == PIPE_KEY_ENTER) {
+            watch_pause(ui, !w->paused);
+            focus_set(ui, ID("play"));
+        } else if (key == PIPE_KEY_UP || key == PIPE_KEY_DOWN) {
+            focus_set(ui, ID("play"));
+        } else {
+            return false;
+        }
+        watch_controls(ui);
+        return true;
+    }
+    if (ui->in.keys && !w->immersive)
+        return false;
+    if (dir) {
+        watch_jump(ui, dir * 5);
+    } else if (key == PIPE_KEY_UP || key == PIPE_KEY_DOWN) {
+        watch_volume(ui, ui->store.set.volume + (key == PIPE_KEY_UP ? 0.05f : -0.05f));
+    } else {
+        return false;
+    }
+    watch_controls(ui);
+    return true;
+}
+
+static bool shortcut(Ui *ui, const PipeEvent *e)
+{
+    if (e->mods & PIPE_MOD_ALT && e->key == PIPE_KEY_LEFT) {
+        nav_back(ui, false);
+        return true;
+    }
+    if (!(e->mods & (PIPE_MOD_CTRL | PIPE_MOD_META)))
+        return false;
+    if (e->key == 'l' || e->key == 'k' || e->key == 'f') {
+        nav_tab(ui, PG_SEARCH);
+    } else if (e->key == 'v') {
+        Str s = str(ui->host->get_clipboard(ui->host));
+        if (looks_like_link(s))
+            open_link(ui, s);
+    }
+    return true;
+}
+
+static void escape(Ui *ui, int key)
+{
+    Watch *w = &ui->w;
+    if (ui->menu.kind)
+        ui->menu_close = true;
+    else if (w->immersive && !ui->tv)
+        watch_immersive(ui, false);
+    else if (ui->tv && watch_shown(ui) && page_top(ui)->scroll.target > 1)
+        focus_set(ui, ID("play"));   // from the text back to the picture; the page follows the focus
+    else if (ui->tv && watch_shown(ui) && w->controls_until > ui->now && !w->paused && page_top(ui)->scroll.target < 1)
+        w->controls_until = 0;
+    else
+        nav_back(ui, key == PIPE_KEY_BACK);
+}
+
+static bool dispatch(Ui *ui, const PipeEvent *e)
+{
+    int key = e->key;
+    if (ui->field.active && field_key(ui, e))
+        return true;
+    if (shortcut(ui, e))
+        return true;
+    if (key == PIPE_KEY_ESCAPE || key == PIPE_KEY_BACK) {
+        escape(ui, key);
+        return true;
+    }
+    if (key == PIPE_KEY_F11) {
+        ui->host->set_fullscreen(ui->host, !ui->host->is_fullscreen(ui->host));
+        return true;
+    }
+    bool video = ui->w.video && !ui->menu.kind;
+    if (ui->w.video && media_key(ui, key)) {
+        watch_controls(ui);
+        return true;
+    }
+    if (video && watch_shown(ui) && page_key(ui, key))
+        return true;
+    if (video && !ui->field.active && letter_key(ui, e)) {
+        watch_controls(ui);
+        return true;
+    }
+    if (watch_shown(ui) && ui->tv)
+        watch_controls(ui);
+    switch (key) {
+    case PIPE_KEY_UP: move_focus(ui, DIR_UP); return true;
+    case PIPE_KEY_DOWN:
+        if (!move_focus(ui, DIR_DOWN))
+            scroll_wheel(&page_top(ui)->scroll, UX(160));
+        return true;
+    case PIPE_KEY_LEFT: move_focus(ui, DIR_LEFT); return true;
+    case PIPE_KEY_RIGHT: move_focus(ui, DIR_RIGHT); return true;
+    case PIPE_KEY_TAB: tab(ui, e->mods & PIPE_MOD_SHIFT); return true;
+    case PIPE_KEY_ENTER:
+    case PIPE_KEY_MENU: {
+        const Hit *h = NULL;
+        for (int i = 0; i < ui->n_hits && !h; i++)
+            if (ui->hits[i].id == ui->focus && ui->hits[i].layer == ui->top_layer)
+                h = &ui->hits[i];
+        if (!h || !(ui->tv || ui->in.keys) || (e->mods & PIPE_MOD_REPEAT))
+            return true;
+        bool menu = key == PIPE_KEY_MENU || (e->mods & PIPE_MOD_SHIFT);
+        if (menu && !(h->flags & HIT_LONG))
+            return true;
+        *(menu ? &ui->in.menu : &ui->in.clicked) = h->id;
+        ui->in.click_x = h->r.x + h->r.w * 0.5f;
+        ui->in.click_y = h->r.y + h->r.h * 0.4f;
+        return true;
+    }
+    case PIPE_KEY_SEARCH: nav_tab(ui, PG_SEARCH); return true;
+    case '/':
+        nav_tab(ui, PG_SEARCH);
+        ui->in.swallow_slash = true;
+        return true;
+    case PIPE_KEY_SPACE: scroll_page(ui, PIPE_KEY_PAGE_DOWN); return true;
+    default: return scroll_page(ui, key);
+    }
+}
+
+bool key_down(Ui *ui, const PipeEvent *e)
+{
+    bool used = dispatch(ui, e);
+    if (used)
+        ui->laid_out = false;
+    return used;
+}

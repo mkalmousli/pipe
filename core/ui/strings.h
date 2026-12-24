@@ -1,0 +1,79 @@
+// Every English text of the program in one table. A language is one more column in strings.c.
+#ifndef UI_STRINGS_H
+#define UI_STRINGS_H
+
+#define UI_STRINGS(X) \
+    X(T_APP, "pipe") \
+    X(T_HOME, "Home") X(T_SEARCH, "Search") X(T_LIBRARY, "Library") X(T_SETTINGS, "Settings") \
+    X(T_SEARCH_HINT, "Search, or paste a link") \
+    X(T_WELCOME, "What are you in the mood for?") \
+    X(T_WELCOME_TEXT, "Search for anything, paste a link, or pick a few topics to fill this page. No account needed.") \
+    X(T_CONTINUE, "Continue watching") X(T_FOR_YOU, "For you") X(T_ALL, "All") \
+    X(T_SUBSCRIPTIONS, "Subscriptions") X(T_HISTORY, "History") X(T_SAVED, "Saved") \
+    X(T_RECENT_SEARCHES, "Recent searches") X(T_OPEN_LINK, "Open this link") X(T_SEARCH_FOR, "Search for") \
+    X(T_NO_RESULTS, "Nothing found") X(T_NO_RESULTS_TEXT, "Try fewer or different words.") \
+    X(T_SEARCH_START, "Search every video") \
+    X(T_SEARCH_START_TEXT, "Titles, channels, topics. A link from any site works too.") \
+    X(T_RETRY, "Try again") X(T_REFRESH, "Refresh") \
+    X(T_ERR_OFFLINE, "No connection") \
+    X(T_ERR_OFFLINE_TEXT, "Check the network, then try again.") \
+    X(T_ERR_UNAVAILABLE, "Not available") \
+    X(T_ERR_UNAVAILABLE_TEXT, "It may be private, removed, or not shown in your region.") \
+    X(T_ERR_LOGIN, "Members only") \
+    X(T_ERR_LOGIN_TEXT, "The site shows this only to people who are signed in.") \
+    X(T_ERR_BROKEN, "The site changed something") \
+    X(T_ERR_BROKEN_TEXT, "pipe is already looking for a fix. Try again in a moment.") \
+    X(T_ERR_PLAYBACK, "Playback stopped") \
+    X(T_ERR_NO_STREAM, "No playable version of this video was found.") \
+    X(T_SUBSCRIBE, "Subscribe") X(T_SUBSCRIBED, "Subscribed") X(T_SAVE, "Save") \
+    X(T_REMOVE_SAVED, "Remove from saved") X(T_REMOVE_HISTORY, "Remove from history") \
+    X(T_COPY_LINK, "Copy link") X(T_COPIED, "Link copied") X(T_SHARE, "Copy link") \
+    X(T_GO_CHANNEL, "Go to channel") X(T_OPEN_BROWSER, "Open in browser") \
+    X(T_NOW_SAVED, "Saved to your library") X(T_NOW_UNSAVED, "Removed from saved") \
+    X(T_NOW_SUBSCRIBED, "Subscribed. New videos appear on Home.") X(T_NOW_UNSUBSCRIBED, "Subscription removed") \
+    X(T_DESCRIPTION, "Description") X(T_SHOW_MORE, "Show more") X(T_SHOW_LESS, "Show less") \
+    X(T_COMMENTS, "Comments") X(T_NO_COMMENTS, "No comments to show") X(T_MORE_COMMENTS, "More comments") \
+    X(T_RELATED, "More like this") X(T_UP_NEXT, "Up next") X(T_PLAY_NOW, "Play now") X(T_CANCEL, "Cancel") \
+    X(T_REPLAY, "Watch again") \
+    X(T_LIVE, "LIVE") X(T_LIST, "PLAYLIST") X(T_WATCHING, "watching") X(T_VIEWS, "views") X(T_VIEW, "view") \
+    X(T_QUALITY, "Quality") X(T_SPEED, "Speed") X(T_CAPTIONS, "Captions") X(T_AUTO, "Automatic") X(T_OFF, "Off") \
+    X(T_NORMAL, "Normal") X(T_AUTO_CAPTION, "automatic") X(T_PLAYBACK, "Playback") X(T_NO_CAPTIONS, "No captions") \
+    X(T_CAPTIONS_FAILED, "The captions could not be loaded") \
+    X(T_LOOK, "Look") X(T_THEME, "A bright background, for daytime.") X(T_LIGHT, "Light theme") \
+    X(T_QUALITY_LIMIT, "Highest quality") \
+    X(T_QUALITY_LIMIT_TEXT, "Automatic follows the screen and the connection.") \
+    X(T_SAVER, "Save data") X(T_SAVER_TEXT, "Plays at 480p or lower.") \
+    X(T_AUTOPLAY, "Autoplay") X(T_AUTOPLAY_TEXT, "Plays the next video when one ends.") \
+    X(T_CAPTIONS_TEXT, "Shows captions whenever a video has them.") \
+    X(T_TOPICS, "Topics on Home") X(T_TOPICS_TEXT, "Pick what the page is made of.") \
+    X(T_PRIVACY, "Privacy") X(T_CLEAR_HISTORY, "Clear history") \
+    X(T_CLEAR_HISTORY_TEXT, "Everything you watched and searched, kept only on this device.") \
+    X(T_CLEAR, "Clear") X(T_CLEAR_SURE, "Really clear") X(T_CLEARED, "History cleared") \
+    X(T_ABOUT, "About") X(T_VERSION, "pipe") X(T_EXTRACTOR, "yt-dlp") X(T_LAST_CHECK, "Last check") \
+    X(T_CHECK_NOW, "Check now") X(T_CHECKING, "Checking") X(T_UP_TO_DATE, "Up to date") \
+    X(T_UPDATES_TEXT, "Updates install themselves, even while a video plays.") \
+    X(T_NEVER, "never") X(T_STARTING, "starting") X(T_UPDATE_DOWNLOADING, "Downloading") \
+    X(T_UPDATE_READY, "Switching over") X(T_UPDATES_OFF, "Updates are off in this build") \
+    X(T_NO_HISTORY, "Nothing watched yet") X(T_NO_HISTORY_TEXT, "Videos you watch are listed here, only on this device.") \
+    X(T_NO_SAVED, "Nothing saved yet") X(T_NO_SAVED_TEXT, "Save a video to find it here again.") \
+    X(T_NO_SUBS, "No subscriptions yet") X(T_NO_SUBS_TEXT, "Subscribe to a channel and its videos appear on Home.") \
+    X(T_EMPTY_LIST, "This list is empty") X(T_EMPTY_FEED, "Nothing to show right now") \
+    X(T_EMPTY_FEED_TEXT, "Pick other topics in Settings, or search.") \
+    X(T_KEY_SPACE, "Space") X(T_KEY_DELETE, "Delete") X(T_KEY_CLEAR, "Clear") X(T_KEY_SYSTEM, "Keyboard") \
+    X(T_NOW, "just now") X(T_MINUTE, "minute") X(T_HOUR, "hour") X(T_DAY, "day") X(T_WEEK, "week") X(T_MONTH, "month") \
+    X(T_YEAR, "year") X(T_AGO, "ago") X(T_VOLUME, "Volume") X(T_MUTED, "Muted") X(T_BACK, "Back") X(T_CLOSE, "Close")
+
+typedef enum {
+#define X(id, text) id,
+    UI_STRINGS(X)
+#undef X
+    UI_STRING_COUNT
+} TextId;
+const char *ui_text(TextId id);
+
+// Topics: the key is stored and never changes, the name is shown, the query is what is searched.
+enum { UI_TOPICS = 14 };
+const char *ui_topic_key(int i);
+const char *ui_topic_name(int i);
+const char *ui_topic_query(int i);
+#endif

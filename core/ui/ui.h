@@ -1,0 +1,379 @@
+// The user interface. State is kept in Ui; every frame is drawn from it from scratch, and every element that
+// can be clicked or focused registers itself while it is drawn (hit). Events are matched against what the last
+// drawing registered, and elements learn about their click when they are drawn next.
+// Everything here belongs to the main thread.
+#ifndef UI_UI_H
+#define UI_UI_H
+#include "../media/player.h"
+#include "../update/update.h"
+#include "captions.h"
+#include "focus.h"
+#include "scroll.h"
+#include "store.h"
+#include "strings.h"
+#include "theme.h"
+
+typedef struct Ui Ui;
+#define T(id) str(ui_text(id))
+
+// ---- pages ----
+typedef enum { PG_HOME, PG_SEARCH, PG_LIST, PG_LIBRARY, PG_SETTINGS, PG_WATCH, PG_KINDS } PageKind;
+enum { MAX_PAGES = 24, PAGE_ROWS = 2, PAGE_ITEMS = 600 };
+typedef struct Page {
+    PageKind kind;
+    int tab;                       // library section
+    char *query;                   // SEARCH: the words, LIST: the address; never NULL
+    Item *about;                   // LIST: the channel or playlist itself, may be NULL
+    Items items;
+    u64 ticket;                    // running request, 0 none
+    bool more, asked;
+    XError error;
+    char message[200];
+    Scroll scroll, rows[PAGE_ROWS];
+    u64 focus;                     // restored when the viewer comes back
+} Page;
+
+// ---- home feed ----
+enum { FEED_SOURCES = 10 };
+typedef struct FeedSource {
+    Str query;                     // in Feed.arena
+    XKind kind;
+    Items items;                   // arrived, not mixed in yet
+    u64 ticket;
+    int offset;
+    bool done, failed;
+} FeedSource;
+typedef struct Feed {
+    Arena arena;
+    FeedSource src[FEED_SOURCES];
+    int n;
+    u64 since;
+    bool started, fresh;           // fresh: the visible list came from these sources, not from the last run
+    XError error;
+} Feed;
+
+// ---- video ----
+enum { MAX_HEIGHTS = 12, MAX_TRACKS = 60 };
+typedef struct Track { char *lang, *name, *url; bool automatic; } Track;
+typedef struct Comment { char *author, *text, *published; i64 likes; float h; } Comment;
+typedef struct CaptionLoad CaptionLoad;
+typedef struct Watch {
+    Item *video;                   // NULL: nothing is open
+    PipePlayer player;             // ops NULL while opening
+    PipePlayerState ps;            // read once per frame
+    u64 t_resolve, t_related, t_comments;
+    bool final;                    // durable links arrived
+    u64 refreshed_at;
+    i64 start_us;
+    bool paused;                   // what the viewer wants
+    char *description;
+    int heights[MAX_HEIGHTS], n_heights;
+    Track tracks[MAX_TRACKS];
+    int n_tracks, track;           // track -1: off
+    Captions captions;
+    CaptionLoad *loads;            // running downloads, newest first
+    Items related;
+    bool related_done, comments_done, comments_more, comments_asked;
+    Comment *comments;
+    int n_comments;
+    float comments_w;              // width their heights were measured for
+    XError error;
+    char message[200];
+    int max_height;                // chosen for this video, -1: from the settings
+    float rate;
+    // what is on screen
+    bool immersive, description_open, scrubbing, next_cancelled;
+    i64 scrub_us, seek_us;         // seek_us: shown until the player got there
+    u64 seek_until, controls_until, next_at, kept_at;
+    u64 flash_at, tap_at;
+    int flash;                     // seconds jumped, 0 none
+    float tap_x;
+    Rect rect;                     // where the page put it last
+    bool awake;                    // the screen saver is held off
+} Watch;
+
+// ---- input and drawing ----
+enum { HIT_FOCUS = 1, HIT_GRAB = 2, HIT_LONG = 4, HIT_ENTRY = 8, HIT_BLOCK = 16, HIT_QUIET = 32, HIT_FIRST = 64, HIT_NO_RING = 128 };
+enum { HOT = 1, HELD = 2, FOCUSED = 4, CLICKED = 8, MENU = 16 };
+enum { GROUP_RAIL = 1, GROUP_HEADER, GROUP_CONTROLS, GROUP_PAGE = 16 };
+typedef struct Hit { u64 id; Rect r, clip; u32 flags; int group, layer, area; } Hit;
+typedef struct Area { Scroll *s; Rect view; bool horizontal; int parent, layer; } Area;
+typedef struct Anim { u64 id; float value, target; u32 used; } Anim;
+enum { MAX_HITS = 1024, MAX_AREAS = 24, MAX_ANIMS = 256, MAX_PICTURES = 48 };
+
+typedef struct Field {             // the search box
+    char text[512];
+    int len, cursor, anchor;       // bytes; the selection is between anchor and cursor
+    bool active;
+    float shift;                   // scrolled by this many pixels
+    Rect box;                      // where the text was drawn
+    float size;
+} Field;
+
+typedef enum { MENU_NONE, MENU_VIDEO, MENU_PLAYER, MENU_QUALITY, MENU_SPEED, MENU_CAPTIONS } MenuKind;
+typedef struct Menu {
+    MenuKind kind;
+    Item *item;                    // MENU_VIDEO; owned
+    int place;                     // 1: the item is in the history
+    float x, y;                    // where it was asked for
+    Scroll scroll;
+    u64 back;                      // focus to return to
+} Menu;
+
+typedef struct Input {
+    float x, y;                    // pointer; x < 0: not over the window
+    bool down, touch, moved, scrolling, stopped;  // stopped: the finger only halted a fling
+    float down_x, down_y, last_x, last_y;
+    u64 down_at, press;
+    Scroll *drag;                  // what the finger scrolls or stopped; checked against areas before use
+    bool drag_x;
+    float speed;                   // of the finger, pixels per second along the area
+    u64 move_at;
+    u64 clicked, menu;             // delivered to the element when it is drawn
+    float click_x, click_y;
+    bool keys;                     // the last input was a key: show the focus
+    bool swallow_slash;
+} Input;
+
+typedef enum { NAV_NONE, NAV_BACK, NAV_TAB, NAV_PUSH } NavOp;
+struct Ui {
+    PipeHost *host;
+    Gfx *g;
+    Http *http;
+    Extract *x;
+    Update *up;
+    Store store;
+    const Theme *t;
+    Arena frame;                   // emptied before every drawing
+
+    // this frame
+    float W, H, u, dt;             // pixels, pixels per unit, seconds
+    float in_l, in_t, in_r, in_b;
+    u32 form;
+    bool tv, wide, immersive;
+    u64 now;
+    u64 next;                      // ns until the next frame is wanted
+    bool first;                    // nothing was drawn yet: motion starts at its end
+    bool laid_out;                 // hits and areas belong to what is on screen
+    u32 tick;
+    Rect view;                     // where the page goes
+    float pad;                     // left and right margin of a page
+    float alpha, fade;             // fade: of the whole page while it comes in
+
+    Hit hits[MAX_HITS];
+    int n_hits;
+    Area areas[MAX_AREAS];
+    int n_areas, area;
+    Rect clips[16];
+    int n_clips, layer, top_layer, group;
+    Anim anims[MAX_ANIMS];
+    Str pictures[MAX_PICTURES];    // drawn in this frame, in `frame`
+    int n_pictures;
+
+    Input in;
+    u64 focus, hot;                // hot: under the mouse
+    bool reveal;                   // scroll the focus into view when it is drawn
+    Rect ring, ring_from;          // drawn position of the focus frame
+    float ring_t;
+    Page *pages[MAX_PAGES];
+    int n_pages;
+    NavOp nav;                     // done after drawing
+    PageKind nav_tab;
+    Page *nav_page;
+    Field field;
+    Menu menu;
+    MenuKind menu_next;
+    bool menu_close;
+    char toast[120];
+    u64 toast_until;
+    bool clear_sure;               // "clear history" was pressed once
+    Feed feed;
+    Watch w;
+    bool given;                    // another core has taken over: leave the window alone
+};
+
+const char *core_version(void);                // core.c
+
+// ui.c
+Ui *ui_new(PipeHost *host);
+void ui_services(Ui *ui);                      // starts extractor and updater
+u64 ui_frame(Ui *ui, const PipeFrame *f);
+void ui_free(Ui *ui);
+void ui_need(Ui *ui, u64 ns);                  // wants a frame in ns; 0: the next one
+void ui_toast(Ui *ui, TextId id);
+void ui_error_text(XError e, TextId *title, TextId *text);
+
+// input.c
+void input_event(Ui *ui, const PipeEvent *e);  // may ask for a new layout by clearing laid_out
+void input_begin(Ui *ui);                      // before drawing
+void input_end(Ui *ui);                        // after drawing: focus and long presses
+u32 hit(Ui *ui, u64 id, Rect r, u32 flags);
+float area_begin(Ui *ui, Scroll *s, Rect view, bool horizontal);  // returns the offset in whole pixels
+void area_end(Ui *ui, float content);
+void focus_set(Ui *ui, u64 id);
+
+// keys.c
+bool key_down(Ui *ui, const PipeEvent *e);
+
+// nav.c
+Page *page_new(PageKind kind, const char *query);
+void page_free(Page *p);
+Page *page_top(const Ui *ui);
+Page *page_watch(const Ui *ui);                // NULL if it is not in the stack
+void nav_apply(Ui *ui);
+void nav_push(Ui *ui, Page *p);
+void nav_tab(Ui *ui, PageKind kind);
+void nav_back(Ui *ui, bool hardware);          // hardware: a back button, which leaves the program at the end
+PageKind nav_root(const Ui *ui);
+void open_item(Ui *ui, const Item *it);
+void open_channel(Ui *ui, const XVideo *v);
+void open_link(Ui *ui, Str link);
+bool looks_like_link(Str s);
+void do_search(Ui *ui, Str words);
+void page_ask(Ui *ui, Page *p);                // first or next part of its list, if one is needed
+void page_retry(Ui *ui, Page *p);
+bool page_result(Ui *ui, XResult *r);
+
+// anim.c
+#define ID(name) id_of(name, sizeof name - 1)
+u64 id_of(const char *s, size_t n);
+u64 id_at(u64 base, u64 n);
+float anim(Ui *ui, u64 id, float target, float ms);  // moves towards target; rests at 0 without being stored
+void anim_set(Ui *ui, u64 id, float value);
+float smooth(float t);
+
+// draw.c
+#define UX(v) (ui->u * (float)(v))
+Rect inset(Rect r, float x, float y);
+bool inside(Rect r, float x, float y);
+Rect rect_and(Rect a, Rect b);
+void clip_push(Ui *ui, Rect r);
+void clip_pop(Ui *ui);
+bool visible(const Ui *ui, Rect r);
+void set_alpha(Ui *ui, float a);
+float draw_text(Ui *ui, FontId f, float size, float x, float y, Color c, Str s);     // size in units
+void draw_text_right(Ui *ui, FontId f, float size, float right, float y, Color c, Str s);
+void draw_text_mid(Ui *ui, FontId f, float size, Rect r, Color c, Str s);
+float draw_line(Ui *ui, FontId f, float size, float x, float y, float w, Color c, Str s);  // cut with an ellipsis
+float draw_box(Ui *ui, FontId f, float size, Rect r, Color c, Str s, int lines, bool draw);  // returns the height
+float text_w(Ui *ui, FontId f, float size, Str s);
+float text_h(Ui *ui, FontId f, float size);
+void draw_picture(Ui *ui, Rect r, float radius, Str url, bool cover);
+
+// icons.c
+typedef enum { IC_HOME, IC_SEARCH, IC_LIBRARY, IC_SETTINGS, IC_PLAY, IC_PAUSE, IC_NEXT, IC_VOLUME, IC_MUTED, IC_CAPTIONS,
+               IC_TUNE, IC_FULL, IC_UNFULL, IC_BACK, IC_CLOSE, IC_CHECK, IC_PLUS, IC_SAVE, IC_SAVED, IC_MORE, IC_LINK,
+               IC_CLOCK, IC_TRASH, IC_REFRESH, IC_RIGHT, IC_DOWN, IC_UP, IC_USER, IC_GLOBE, IC_ALERT, IC_FORWARD, IC_REWIND,
+               IC_KEYBOARD, IC_BACKSPACE } Icon;
+void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c);   // pixels
+void draw_mark(Ui *ui, float x, float y, float h);  // the program's sign
+
+// widgets.c
+typedef enum { BTN_PLAIN, BTN_FILLED, BTN_QUIET, BTN_ON } BtnStyle;
+float button_w(Ui *ui, int icon, Str label);
+bool button(Ui *ui, u64 id, Rect r, int icon, Str label, BtnStyle style, u32 flags);   // icon -1: none
+bool icon_button(Ui *ui, u64 id, float cx, float cy, float size, Icon ic, Color c, u32 flags);  // size: of the target, units
+bool chip(Ui *ui, u64 id, float *x, float y, Str label, bool on, bool draw);
+bool toggle_row(Ui *ui, u64 id, Rect r, TextId title, TextId text, bool on);
+void draw_toggle(Ui *ui, u64 id, float x, float cy, bool on);
+void skeleton(Ui *ui, Rect r, float radius);
+void avatar(Ui *ui, float cx, float cy, float r, Str name);
+bool message(Ui *ui, Rect r, Icon ic, Str title, Str text, bool retry);
+bool failure(Ui *ui, Rect r, XError e, const char *detail);
+void search_box(Ui *ui, Rect r);
+float heading(Ui *ui, float x, float y, Str s);   // returns the height
+
+// field.c
+void field_set(Field *f, Str s);
+void field_insert(Field *f, Str s);
+bool field_key(Ui *ui, const PipeEvent *e);
+void field_draw(Ui *ui, Rect r, float size);
+void field_activate(Ui *ui, bool on);
+
+// cards.c
+int grid_columns(const Ui *ui, float w);
+// A grid of cards below y. Draws only what is visible. more: draws placeholders at the end. Returns the height;
+// *reached is set when the end comes near.
+float cards_grid(Ui *ui, u64 id, const Items *l, float x, float y, float w, int place, bool more, bool *reached);
+float cards_row(Ui *ui, u64 id, const Items *l, Scroll *s, float y, int place);
+float placeholder_grid(Ui *ui, float x, float y, float w, int rows);
+float card_h(Ui *ui, float w);
+float card_list(Ui *ui, u64 id, Rect r, const Item *it, int place, bool draw);  // picture left, text right
+enum { CARD_HISTORY = 1 };
+
+// format.c (results live in ui->frame)
+Str fmt_time(Ui *ui, i64 seconds);
+Str fmt_count(Ui *ui, i64 n);
+Str fmt_age(Ui *ui, i64 unix_s);
+Str fmt_published(Ui *ui, Str s);
+Str fmt_meta(Ui *ui, const XVideo *v);
+
+// menu.c
+void menu_video(Ui *ui, const Item *it, int place, float x, float y);
+void menu_open(Ui *ui, MenuKind kind);
+void menu_draw(Ui *ui);
+void menu_end(Ui *ui);
+
+// feed.c
+void feed_update(Ui *ui);
+void feed_more(Ui *ui);
+void feed_restart(Ui *ui);
+bool feed_result(Ui *ui, XResult *r);
+bool feed_busy(const Ui *ui);
+void feed_clear(Ui *ui);
+
+// watch.c: opening, links, history. watch_view.c: the page. player_view.c: picture and controls.
+void watch_open(Ui *ui, const Item *it);
+void watch_close(Ui *ui);
+void watch_update(Ui *ui);
+bool watch_result(Ui *ui, XResult *r);
+void watch_retry(Ui *ui);
+int watch_limit(const Ui *ui);                 // highest picture height that is wanted, 0: automatic
+float watch_loudness(const Ui *ui);
+const Item *watch_next(const Ui *ui);
+void watch_play_next(Ui *ui);
+void watch_remember(Ui *ui);
+void watch_comments(Ui *ui);
+void watch_related(Ui *ui);
+bool watch_playing(const Ui *ui);
+bool watch_shown(const Ui *ui);                // its page is on top
+i64 watch_position(const Ui *ui);
+void watch_pause(Ui *ui, bool paused);
+void watch_seek(Ui *ui, i64 us);
+void watch_jump(Ui *ui, int seconds);
+void watch_volume(Ui *ui, float v);
+void watch_mute(Ui *ui, bool on);
+void watch_rate(Ui *ui, float r);
+void watch_quality(Ui *ui, int height);        // -1: from the settings
+void watch_immersive(Ui *ui, bool on);
+void watch_controls(Ui *ui);                   // shows them for a while
+void watch_track(Ui *ui, int track);
+bool caption_loads_stopped(Ui *ui);
+void caption_loads_cancel(Ui *ui);
+void caption_loads_update(Ui *ui);             // captions_load.c
+void caption_load_start(Ui *ui, const Track *t);
+void watch_page(Ui *ui, Page *p);
+void player_draw(Ui *ui, Rect r);              // where the page puts it
+void player_mini(Ui *ui);
+Rect mini_rect(const Ui *ui);
+bool controls_up(const Ui *ui);
+void captions_draw(Ui *ui, Rect r, float bottom);
+void controls_draw(Ui *ui, Rect r, float alpha);     // player_controls.c
+bool touch_ui(const Ui *ui);
+float bar_h(const Ui *ui);                     // the tab bar of a phone, with its inset
+
+// screens
+void home_page(Ui *ui, Page *p);
+void search_page(Ui *ui, Page *p);
+void list_page(Ui *ui, Page *p);
+void library_page(Ui *ui, Page *p);
+void settings_page(Ui *ui, Page *p);
+void shell_layout(Ui *ui);
+void shell_draw(Ui *ui);                       // rail, header, bar, toast
+float tv_keyboard(Ui *ui, float x, float y);   // returns its width
+
+// state_json.c
+void state_json(Buf *b, Ui *ui);
+void state_adopt(Ui *ui, Str json);
+int state_pictures(Arena *a, Str json, Str *out, int max);
+#endif

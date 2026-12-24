@@ -1,0 +1,172 @@
+// The controls on the picture.
+#include <math.h>
+
+#include "ui.h"
+
+#define WHITE 0xffffffffu
+
+static float part_of(i64 us, i64 all)
+{
+    return all > 0 ? CLAMP((float)((double)us / (double)all), 0.f, 1.f) : 0;
+}
+
+static void scrub_bar(Ui *ui, float x, float cy, float w)
+{
+    Watch *k = &ui->w;
+    i64 all = k->ps.duration_us > 0 ? k->ps.duration_us : MAX(k->video->v.duration_s, 0) * 1000000;
+    Rect r = {x, cy - UX(14), w, UX(28)};
+    u32 st = hit(ui, ID("scrub"), r, HIT_FOCUS | HIT_GRAB | HIT_NO_RING);
+    if (all <= 0)
+        return;
+    float at = CLAMP((ui->in.x - x) / w, 0.f, 1.f);
+    i64 pointed = (i64)((double)at * (double)all);
+    if (st & HELD) {
+        k->scrubbing = true;
+        k->scrub_us = pointed;
+        watch_controls(ui);
+    } else if (k->scrubbing) {
+        k->scrubbing = false;
+        watch_seek(ui, k->scrub_us);
+    }
+    i64 pos = watch_position(ui);
+    float up = anim(ui, ID("scrub"), st & (HOT | HELD | FOCUSED) ? 1 : 0, 120), h = UX(4 + 2 * up), y = roundf(cy - h / 2);
+    float now = part_of(pos, all) * w, loaded = part_of(k->ps.buffered_us, all) * w;
+    gfx_rect(ui->g, (Rect){x, y, w, h}, h / 2, 0xffffff40);
+    gfx_rect(ui->g, (Rect){x, y, fmaxf(loaded, now), h}, h / 2, 0xffffff60);
+    gfx_rect(ui->g, (Rect){x, y, now, h}, h / 2, ui->t->accent);
+    float d = UX(12 + 5 * up);
+    if (st & FOCUSED)
+        gfx_rect(ui->g, (Rect){x + now - d, cy - d, 2 * d, 2 * d}, d, 0xffffff50);
+    gfx_rect(ui->g, (Rect){x + now - d / 2, cy - d / 2, d, d}, d / 2, ui->t->accent);
+    bool preview = st & (HOT | HELD);
+    if (preview || (st & FOCUSED)) {
+        Str s = fmt_time(ui, (preview ? pointed : pos) / 1000000);
+        float tw = text_w(ui, FONT_BOLD, TS_SMALL, s) + UX(16), px = preview ? x + at * w : x + now;
+        Rect tip = {CLAMP(px - tw / 2, x, x + w - tw), cy - UX(46), tw, UX(28)};
+        gfx_rect(ui->g, tip, UX(8), 0x0a0c0df0);
+        draw_text_mid(ui, FONT_BOLD, TS_SMALL, tip, WHITE, s);
+    }
+}
+
+static void volume(Ui *ui, float *x, float cy)
+{
+    const Settings *s = &ui->store.set;
+    if (icon_button(ui, ID("mute"), *x + UX(20), cy, 40, s->muted || s->volume <= 0 ? IC_MUTED : IC_VOLUME, WHITE, 0))
+        watch_mute(ui, !s->muted);
+    float w = UX(72), x0 = *x + UX(48), h = UX(4), v = s->muted ? 0 : s->volume;
+    u32 st = hit(ui, ID("volume"), (Rect){x0 - UX(6), cy - UX(14), w + UX(12), UX(28)}, HIT_GRAB);
+    if (st & HELD) {
+        float want = CLAMP((ui->in.x - x0) / w, 0.f, 1.f);
+        if (want != v)
+            watch_volume(ui, want);
+        ui->toast_until = 0;
+        watch_controls(ui);
+    }
+    gfx_rect(ui->g, (Rect){x0, cy - h / 2, w, h}, h / 2, 0xffffff50);
+    gfx_rect(ui->g, (Rect){x0, cy - h / 2, w * v, h}, h / 2, WHITE);
+    float d = UX(12);
+    gfx_rect(ui->g, (Rect){x0 + w * v - d / 2, cy - d / 2, d, d}, d / 2, WHITE);
+    *x = x0 + w + UX(16);
+}
+
+static void clock_text(Ui *ui, float x, float cy)
+{
+    const Watch *w = &ui->w;
+    float y = cy - text_h(ui, FONT_BOLD, TS_SMALL) / 2;
+    if (w->ps.live) {
+        float d = UX(8);
+        gfx_rect(ui->g, (Rect){x, cy - d / 2, d, d}, d / 2, ui->t->accent);
+        draw_text(ui, FONT_BOLD, TS_SMALL, x + UX(14), y, WHITE, T(T_LIVE));
+        return;
+    }
+    i64 all = w->ps.duration_us > 0 ? w->ps.duration_us : MAX(w->video->v.duration_s, 0) * 1000000;
+    x += draw_text(ui, FONT_BOLD, TS_SMALL, x, y, WHITE, fmt_time(ui, watch_position(ui) / 1000000));
+    draw_text(ui, FONT_REGULAR, TS_SMALL, x, y, 0xffffffb0, str(arena_fmt(&ui->frame, "  /  %s", fmt_time(ui, all / 1000000).p)));
+}
+
+// Fingers need big targets in the middle; a mouse and a remote have a row below.
+static void middle(Ui *ui, Rect r)
+{
+    Watch *w = &ui->w;
+    float cx = r.x + r.w / 2, cy = r.y + r.h / 2, d = UX(64), gap = fminf(UX(92), r.w * 0.24f);
+    gfx_rect(ui->g, (Rect){cx - d / 2, cy - d / 2, d, d}, d / 2, 0x00000070);
+    if (icon_button(ui, ID("play"), cx, cy, 64, w->paused || w->ps.status == PIPE_PLAYER_ENDED ? IC_PLAY : IC_PAUSE, WHITE,
+                    HIT_ENTRY)) {
+        watch_pause(ui, !(w->paused || w->ps.status == PIPE_PLAYER_ENDED));
+        watch_controls(ui);
+    }
+    if (w->ps.live)
+        return;
+    if (icon_button(ui, ID("minus"), cx - gap, cy, 52, IC_REWIND, WHITE, 0))
+        watch_jump(ui, -10);
+    if (icon_button(ui, ID("plus"), cx + gap, cy, 52, IC_FORWARD, WHITE, 0))
+        watch_jump(ui, 10);
+}
+
+void controls_draw(Ui *ui, Rect r, float alpha)
+{
+    Watch *w = &ui->w;
+    bool touch = touch_ui(ui);
+    float edge = ui->immersive ? UX(ui->tv ? 56 : 24) : UX(touch ? 14 : 20), x = r.x + edge, right = r.x + r.w - edge;
+    float low = r.y + r.h - UX(ui->tv ? 36 : 6) - (ui->immersive ? ui->in_b : 0);
+    set_alpha(ui, alpha);
+    if (touch)
+        gfx_rect(ui->g, r, 0, 0x00000058);
+    float shade = fminf(r.h * 0.5f, UX(ui->tv ? 240 : 150));
+    gfx_gradient(ui->g, (Rect){r.x, r.y + r.h - shade, r.w, shade}, 0, 0x00000000, 0x000000d0);
+    if (ui->immersive || touch || !ui->wide)
+        gfx_gradient(ui->g, (Rect){r.x, r.y, r.w, fminf(r.h * 0.4f, UX(110))}, 0, 0x000000b0, 0x00000000);
+    ui->group = GROUP_CONTROLS;
+    float ty = r.y + UX(ui->tv ? 48 : 28) + (ui->immersive ? ui->in_t : 0);
+    float tx = x;
+    if (!ui->tv && (ui->immersive || !ui->wide)) {
+        if (icon_button(ui, ID("leave"), x + UX(10), ty, 44, IC_BACK, WHITE, 0)) {
+            if (w->immersive)
+                watch_immersive(ui, false);
+            else
+                nav_back(ui, false);
+        }
+        tx += UX(44);
+    }
+    if (ui->immersive)
+        draw_line(ui, FONT_BOLD, ui->tv ? TS_TITLE : TS_HEAD, tx, ty - text_h(ui, FONT_BOLD, ui->tv ? TS_TITLE : TS_HEAD) / 2, right - tx,
+                  WHITE, w->video->v.title);
+    float cy = low - UX(24), cx = x;
+    if (touch) {
+        middle(ui, r);
+        clock_text(ui, x, cy - UX(8));
+        cy -= UX(8);
+        if (!w->ps.live)
+            scrub_bar(ui, x, low - UX(8), right - x);
+    } else {
+        if (!w->ps.live)
+            scrub_bar(ui, x, cy - UX(32), right - x);
+        if (icon_button(ui, ID("play"), cx + UX(16), cy, 44, w->paused || w->ps.status == PIPE_PLAYER_ENDED ? IC_PLAY : IC_PAUSE, WHITE,
+                        HIT_ENTRY | HIT_FIRST)) {
+            watch_pause(ui, !(w->paused || w->ps.status == PIPE_PLAYER_ENDED));
+            watch_controls(ui);
+        }
+        cx += UX(44);
+        if (watch_next(ui) && icon_button(ui, ID("next"), cx + UX(16), cy, 44, IC_NEXT, WHITE, 0))
+            watch_play_next(ui);
+        cx += UX(48);
+        if (!ui->tv)
+            volume(ui, &cx, cy);
+        clock_text(ui, cx, cy);
+    }
+    float bx = right - UX(16);
+    if (!ui->tv) {
+        if (icon_button(ui, ID("full"), bx, cy, 44, w->immersive ? IC_UNFULL : IC_FULL, WHITE, 0))
+            watch_immersive(ui, !w->immersive);
+        bx -= UX(46);
+    }
+    if (icon_button(ui, ID("tune"), bx, cy, 44, IC_TUNE, WHITE, 0))
+        menu_open(ui, MENU_PLAYER);
+    bx -= UX(46);
+    if (w->n_tracks) {
+        if (icon_button(ui, ID("captions"), bx, cy, 44, IC_CAPTIONS, w->track >= 0 ? ui->t->accent : WHITE, 0))
+            watch_track(ui, w->track >= 0 ? -1 : -2);
+    }
+    ui->group = GROUP_PAGE;
+    set_alpha(ui, 1);
+}

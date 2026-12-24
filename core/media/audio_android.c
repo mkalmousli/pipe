@@ -1,0 +1,198 @@
+// AAudio playback on the joinable worker. Android owns the native stream buffers.
+#include "audio.h"
+
+#ifdef __ANDROID__
+#include <aaudio/AAudio.h>
+#include <dlfcn.h>
+#include <time.h>
+
+bool audio_running(const AudioOut *a);
+unsigned audio_controls(const AudioOut *a);
+void audio_timing(AudioOut *a, int rate, i64 latency);
+void audio_starved(AudioOut *a);
+void audio_supply(AudioOut *a, float *out, int frames, int rate);
+void audio_silent_tick(AudioOut *a);
+void audio_silent_reset(AudioOut *a);
+
+#define AAUDIO_API(X) \
+    X(AAudio_createStreamBuilder) X(AAudioStreamBuilder_delete) X(AAudioStreamBuilder_setDirection) \
+    X(AAudioStreamBuilder_setFormat) X(AAudioStreamBuilder_setChannelCount) \
+    X(AAudioStreamBuilder_setBufferCapacityInFrames) X(AAudioStreamBuilder_openStream) \
+    X(AAudioStream_close) X(AAudioStream_getFormat) X(AAudioStream_getChannelCount) X(AAudioStream_getSampleRate) \
+    X(AAudioStream_getBufferCapacityInFrames) X(AAudioStream_setBufferSizeInFrames) X(AAudioStream_getState) \
+    X(AAudioStream_requestStart) X(AAudioStream_requestPause) X(AAudioStream_requestFlush) X(AAudioStream_write) \
+    X(AAudioStream_getFramesWritten) X(AAudioStream_getFramesRead) X(AAudioStream_getTimestamp) \
+    X(AAudioStream_getXRunCount)
+
+enum { BLOCK = 480 };
+
+typedef struct AndroidAudio {
+    void *lib;
+    AAudioStream *stream;
+    int rate, target, capacity, offset, count, xruns;
+    unsigned control;
+    bool flush;
+    u64 deadline;
+    float samples[BLOCK * 2];
+#define DECLARE(name) __typeof__(&name) name;
+    AAUDIO_API(DECLARE)
+#undef DECLARE
+} AndroidAudio;
+
+static void load(AndroidAudio *d)
+{
+    d->lib = dlopen("libaaudio.so", RTLD_LOCAL | RTLD_NOW);
+    if (!d->lib)
+        return;
+#define LOAD(name) if (!(d->name = (__typeof__(d->name))dlsym(d->lib, #name))) goto fail;
+    AAUDIO_API(LOAD)
+#undef LOAD
+    return;
+fail:
+    dlclose(d->lib);
+    d->lib = NULL;
+}
+
+static void close_stream(AndroidAudio *d)
+{
+    if (d->stream)
+        d->AAudioStream_close(d->stream);
+    d->stream = NULL;
+    d->count = d->offset = 0;
+    d->control = 0;
+    d->flush = false;
+    d->deadline = 0;
+}
+
+static bool open_stream(AndroidAudio *d)
+{
+    AAudioStreamBuilder *builder = NULL;
+    if (d->AAudio_createStreamBuilder(&builder) != AAUDIO_OK)
+        return false;
+    d->AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
+    d->AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
+    d->AAudioStreamBuilder_setChannelCount(builder, 2);
+    d->AAudioStreamBuilder_setBufferCapacityInFrames(builder, 4800);
+    aaudio_result_t result = d->AAudioStreamBuilder_openStream(builder, &d->stream);
+    d->AAudioStreamBuilder_delete(builder);
+    if (result != AAUDIO_OK)
+        return false;
+    d->rate = d->AAudioStream_getSampleRate(d->stream);
+    d->capacity = d->AAudioStream_getBufferCapacityInFrames(d->stream);
+    if (d->rate <= 0 || d->rate > 768000 || d->capacity <= 0 ||
+        d->AAudioStream_getFormat(d->stream) != AAUDIO_FORMAT_PCM_FLOAT ||
+        d->AAudioStream_getChannelCount(d->stream) != 2)
+        return false;
+    d->target = d->AAudioStream_setBufferSizeInFrames(d->stream, MIN(d->capacity, d->rate * 70 / 1000));
+    d->xruns = d->AAudioStream_getXRunCount(d->stream);
+    return d->target > 0;
+}
+
+static bool render(AndroidAudio *d, AudioOut *a, u64 now)
+{
+    AAudioStream *s = d->stream;
+    i64 written = d->AAudioStream_getFramesWritten(s);
+    i64 read = d->AAudioStream_getFramesRead(s);
+    if (written < 0 || read < 0)
+        return false;
+    i64 queued = CLAMP(written - read, 0, d->capacity);
+    i64 latency = queued * 1000000 / d->rate;
+    i64 position, nanos;
+    if (d->AAudioStream_getTimestamp(s, CLOCK_MONOTONIC, &position, &nanos) == AAUDIO_OK &&
+        position >= 0 && nanos >= 0 && (u64)nanos <= now && now - (u64)nanos < 500000000) {
+        i64 ahead = CLAMP(written - position, 0, (i64)d->rate);
+        latency = MAX(0, ahead * 1000000 / d->rate - (i64)((now - (u64)nanos) / 1000));
+    }
+    audio_timing(a, d->rate, latency);
+
+    int xruns = d->AAudioStream_getXRunCount(s);
+    if (xruns > d->xruns && d->xruns >= 0)
+        audio_starved(a);
+    d->xruns = xruns;
+    int available = d->target - (int)queued;
+    if (d->offset == d->count) {
+        int chunk = MIN(BLOCK, MAX(1, MIN(d->rate / 100, d->target / 2)));
+        if (available < chunk)
+            return true;
+        audio_supply(a, d->samples, chunk, d->rate);
+        d->count = chunk;
+        d->offset = 0;
+    }
+    int want = MIN(available, d->count - d->offset);
+    if (want <= 0)
+        return true;
+    int n = d->AAudioStream_write(s, d->samples + d->offset * 2, want, 0);
+    if (n < 0)
+        return n == AAUDIO_ERROR_WOULD_BLOCK || n == AAUDIO_ERROR_TIMEOUT;
+    d->offset += n;
+    return true;
+}
+
+static bool tick(AndroidAudio *d, AudioOut *a, u64 now)
+{
+    unsigned control = audio_controls(a);
+    if ((control ^ d->control) & ~1u) {
+        d->offset = d->count = 0;
+        d->flush = true;
+    }
+    d->control = control;
+    aaudio_stream_state_t state = d->AAudioStream_getState(d->stream);
+    switch (state) {
+    case AAUDIO_STREAM_STATE_STARTING:
+    case AAUDIO_STREAM_STATE_PAUSING:
+    case AAUDIO_STREAM_STATE_FLUSHING:
+        return now < d->deadline;
+    case AAUDIO_STREAM_STATE_STARTED:
+        if ((control & 1) || d->flush) {
+            audio_timing(a, d->rate, 0);
+            d->deadline = now + 250000000;
+            return d->AAudioStream_requestPause(d->stream) == AAUDIO_OK;
+        }
+        return render(d, a, now);
+    case AAUDIO_STREAM_STATE_PAUSED:
+        if (d->flush) {
+            d->flush = false;
+            d->deadline = now + 250000000;
+            return d->AAudioStream_requestFlush(d->stream) == AAUDIO_OK;
+        }
+        break;
+    case AAUDIO_STREAM_STATE_OPEN:
+    case AAUDIO_STREAM_STATE_FLUSHED:
+        d->flush = false;
+        break;
+    default:
+        return false;
+    }
+    audio_timing(a, d->rate, 0);
+    if (control & 1)
+        return true;
+    d->deadline = now + 250000000;
+    return d->AAudioStream_requestStart(d->stream) == AAUDIO_OK;
+}
+
+void audio_device_run(AudioOut *a)
+{
+    AndroidAudio d = {0};
+    load(&d);
+    u64 retry = 0;
+    while (audio_running(a)) {
+        u64 now = now_ns();
+        if (d.lib && !d.stream && now >= retry && !open_stream(&d)) {
+            close_stream(&d);
+            retry = now + 500000000;
+        }
+        if (d.stream && !tick(&d, a, now)) {
+            close_stream(&d);
+            retry = now + 250000000;
+        }
+        if (d.stream)
+            audio_silent_reset(a);
+        else
+            audio_silent_tick(a);
+        sleep_ns(2000000);
+    }
+    close_stream(&d);
+    if (d.lib)
+        dlclose(d.lib);
+}
+#endif

@@ -1,0 +1,23 @@
+# Everything pipe is built from that is not in this tree: name, sha256, URL.
+# `make kit` downloads into ~/.cache/pipe-kit (or $PIPE_KIT) and refuses a file whose hash differs.
+nasm      87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz
+dav1d     ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz
+ffmpeg    1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433 https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+
+# Only for macOS: a compiler that brings its own Apple headers and link stubs.
+zig       3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+
+# Only for Android: a Java compiler in one file. Google's part is pinned in kit_android.py.
+ecj       97c566b120009c203a2fc8b291f4a9adbc171cf1ccb70f06f6b4e1828c00ce8e https://repo1.maven.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar
+
+# The worker's runtime. Desktop Pythons from python-build-standalone, Android's from python.org.
+python-linux-x86_64    af8720bd1e0d71d84f3da6cbf0d8ac93fc1bc381e868f173c880a3f134bd0b19 https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+python-linux-aarch64   0d5e1d3b73331d78d11d2d8653f20fb6efb1ac2fac62845cd7fdd87dc2da2758 https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz
+python-windows-x86_64  2f672c11688b2da2978d8cdad544ae6b8260e015a913f0890b57855da0d7a69d https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
+python-macos-aarch64   31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz
+python-macos-x86_64    9e108fdb39f20ebcd1e618c3ece8d34e9b98731429e5f81729c867e94604b191 https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-apple-darwin-install_only_stripped.tar.gz
+python-android-aarch64 7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4 https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz
+python-android-x86_64  01b813a6500a0408a5294883dec293ccd8aff1c8a906e4701aa097176c4b0cd0 https://www.python.org/ftp/python/3.14.11/python-3.14.11-x86_64-linux-android.tar.gz
+
+# yt-dlp the install starts with (it updates itself later); the hash is the one in the release's SHA2-256SUMS.
+yt-dlp    0ff7c5242a763017ed2315728a914b25b539d315ff56abb783f419fef262531c https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/download/2026.12.22.232701/yt-dlp
