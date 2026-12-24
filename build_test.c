@@ -44,7 +44,8 @@ static void build_tests(const Target *t, const char *only, Jobs *q) {
     find_sources(NULL, "tests", &all);
     for (int i = 0; i < all.n; i++) {
         const char *src = all.v[i];
-        if (strncmp(src, "tests/test_", 11) || strchr(src + 11, '/') || (only && !strstr(src, only)) || !for_target(t, src)) continue;
+        if (strncmp(src, "tests/test_", 11) || strchr(src + 11, '/') || (only && !strstr(src, only)) ||
+            (!for_target(t, src) && !strstr(src, "android_logic"))) continue;   // that one needs no Android
         char *text = slurp(src, NULL);
         if (!strcmp(t->sanitize, "thread") && strstr(text, NO_TSAN[0])) continue;
         add1(&tests, src);

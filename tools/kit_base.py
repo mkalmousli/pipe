@@ -28,8 +28,11 @@ def pin(name):
 
 
 def sha256(path):
+    total = hashlib.sha256()   # by hand: hashlib.file_digest needs Python 3.11, the release is built with 3.10
     with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        while block := f.read(1 << 20):
+            total.update(block)
+    return total.hexdigest()
 
 
 def download(name):

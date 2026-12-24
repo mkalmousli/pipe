@@ -14,7 +14,7 @@ void audio_supply(AudioOut *a, float *out, int frames, int rate);
 void audio_silent_tick(AudioOut *a);
 void audio_silent_reset(AudioOut *a);
 
-#define AAUDIO_API(X) \
+#define AAUDIO_CALLS(X) \
     X(AAudio_createStreamBuilder) X(AAudioStreamBuilder_delete) X(AAudioStreamBuilder_setDirection) \
     X(AAudioStreamBuilder_setFormat) X(AAudioStreamBuilder_setChannelCount) \
     X(AAudioStreamBuilder_setBufferCapacityInFrames) X(AAudioStreamBuilder_openStream) \
@@ -35,7 +35,7 @@ typedef struct AndroidAudio {
     u64 deadline;
     float samples[BLOCK * 2];
 #define DECLARE(name) __typeof__(&name) name;
-    AAUDIO_API(DECLARE)
+    AAUDIO_CALLS(DECLARE)
 #undef DECLARE
 } AndroidAudio;
 
@@ -45,7 +45,7 @@ static void load(AndroidAudio *d)
     if (!d->lib)
         return;
 #define LOAD(name) if (!(d->name = (__typeof__(d->name))dlsym(d->lib, #name))) goto fail;
-    AAUDIO_API(LOAD)
+    AAUDIO_CALLS(LOAD)
 #undef LOAD
     return;
 fail:

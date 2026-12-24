@@ -121,7 +121,7 @@ static void events(void)
 
 // ---- zips, made by hand so that they can be wrong in every way ----
 typedef struct Zip { Buf body, table; int n; } Zip;
-static void le(Buf *b, u32 v, int bytes) { for (int i = 0; i < bytes; i++) { char c = (char)(v >> 8 * i); buf_add(b, &c, 1); } }
+static void le(Buf *b, u32 v, int bytes) { for (int i = 0; i < bytes; i++) { char c = i < 4 ? (char)(v >> 8 * i) : 0; buf_add(b, &c, 1); } }
 static void zip_add(Zip *z, Str name, const char *data, bool deflated, u32 mode)
 {
     size_t size = strlen(data), packed = size;
