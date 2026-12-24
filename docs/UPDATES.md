@@ -7,8 +7,8 @@ where the files come from.
 
 The feed is a folder URL. For the official builds it is the latest GitHub release. For each platform it holds
 
-- `core-<platform>.so`: the core,
-- `core-<platform>.meta`: build number, version, ABI, size and hash, signed with Ed25519.
+- `core-<build>-<platform>.so`: the core,
+- `core-<platform>.meta`: build number, version, ABI, file name, size and hash, signed with Ed25519.
 
 A program accepts a core only if the signature fits the key compiled into it, the hash fits, the platform and ABI are its own
 and the build number is higher than the one running. An attacker who controls the feed can therefore withhold an update,
