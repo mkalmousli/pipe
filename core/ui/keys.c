@@ -6,8 +6,22 @@
 #define SCRUB ID("scrub")
 #define SECOND ((i64)1000000)
 
+// Where an element will be once the lists around it have come to rest. Somebody who presses quickly aims at that.
+static Rect at_rest(const Ui *ui, const Hit *h)
+{
+    Rect r = h->r;
+    for (int i = h->area; i >= 0; i = ui->areas[i].parent) {
+        const Area *a = &ui->areas[i];
+        if (a->s->mode == SCROLL_EASE)
+            *(a->horizontal ? &r.x : &r.y) += roundf(a->s->pos) - a->s->target;
+    }
+    return r;
+}
+
 static bool move_focus(Ui *ui, Dir dir)
 {
+    // The controls lie over the picture and do not scroll: below a card is never one of them, and above the first is.
+    bool over_page = ui->tv && watch_shown(ui) && focus_group(ui) >= GROUP_PAGE && ui->top_layer == 0;
     FocusItem items[MAX_HITS];
     int n = 0;
     bool known = false;
@@ -15,7 +29,9 @@ static bool move_focus(Ui *ui, Dir dir)
         const Hit *h = &ui->hits[i];
         if (h->layer != ui->top_layer || !(h->flags & HIT_FOCUS))
             continue;
-        items[n++] = (FocusItem){h->id, h->r, h->group, (h->flags & HIT_ENTRY) != 0};
+        if (over_page && h->group == GROUP_CONTROLS)
+            continue;
+        items[n++] = (FocusItem){h->id, at_rest(ui, h), h->group, (h->flags & HIT_ENTRY) != 0};
         known |= h->id == ui->focus;
     }
     bool shown = ui->tv || ui->in.keys;
@@ -51,6 +67,8 @@ static bool move_focus(Ui *ui, Dir dir)
     u64 to = ring && dir != DIR_RIGHT ? 0 : focus_move(items, n, ui->focus, dir);
     if (ring && !to)
         to = focus_ring(items, n, ui->focus, dir);
+    if (!to && over_page && dir == DIR_UP)
+        to = ID("play");
     if (!to)
         return false;
     for (int i = 0; i < n; i++)

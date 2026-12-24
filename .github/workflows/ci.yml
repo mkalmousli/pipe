@@ -3,6 +3,7 @@ on:
   push: { branches: [main] }
   pull_request:
   workflow_dispatch:
+  workflow_call:   # a release passes the same tests first
 permissions: { contents: read }
 concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 

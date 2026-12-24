@@ -53,6 +53,16 @@ static void around(void)
     key(c, PIPE_KEY_BACK);
     settle(c, 600);
     assert(top(c)->kind == PG_WATCH && top(c)->scroll.pos == 0);
+    key(c, PIPE_KEY_DOWN);   // pressed without waiting for the page to come to rest
+    key(c, PIPE_KEY_DOWN);
+    for (int i = 0; i < 6; i++) {
+        key(c, PIPE_KEY_DOWN);
+        assert(focus_group(ui_of(c)) >= GROUP_PAGE);
+    }
+    for (int i = 0; i < 9 && ui_of(c)->focus != ID("play"); i++) key(c, PIPE_KEY_UP);
+    assert(ui_of(c)->focus == ID("play"));
+    settle(c, 600);
+    assert(top(c)->scroll.pos == 0);
     for (int i = 0; i < 3 && top(c)->kind == PG_WATCH; i++) key(c, PIPE_KEY_BACK);
     assert(top(c)->kind == PG_HOME);
     reach(c, PIPE_KEY_LEFT, 6);

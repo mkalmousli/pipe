@@ -77,7 +77,9 @@ static void step(void *c, const PipeEvent *e, int n)
 
 static void settle(void *c, int ms)
 {
-    for (u64 end = now_ns() + (u64)ms * 1000000; now_ns() < end; sleep_ns(4000000)) step(c, NULL, 0);
+    // At least the frames that a screen would show in this time: motion advances by frames, and a busy machine draws few.
+    u64 end = now_ns() + (u64)ms * 1000000;
+    for (int frames = 0; frames < ms / 16 || now_ns() < end; frames++, sleep_ns(4000000)) step(c, NULL, 0);
 }
 
 static void key(void *c, int k)
