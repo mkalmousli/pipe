@@ -32,6 +32,7 @@ final class Screen extends SurfaceView {
         int i = e.getActionIndex();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                requestUnbufferedDispatch(e);     // every position at once, not one batch per frame: the page sticks to the finger
                 int b = e.getButtonState();
                 button = !mouse ? 0 : (b & MotionEvent.BUTTON_SECONDARY) != 0 ? 2 : (b & MotionEvent.BUTTON_TERTIARY) != 0 ? 1 : 0;
                 send(DOWN, e, i, mouse);

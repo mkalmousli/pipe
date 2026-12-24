@@ -18,6 +18,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
 import android.view.Display;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.Surface;
@@ -29,6 +30,8 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Toast;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedDispatcher;
 
 /** The window. It draws and decides nothing: it hands input to the native host and does what that asks for. */
@@ -45,6 +48,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     static native boolean nKey(boolean down, int code, int meta, int repeat, int base, int typed);
     static native void nTap(int key);
     static native void nPointer(int type, int id, int button, boolean touch, float x, float y, float dx, float dy);
+    static native void nBack(int type, float progress);
     static native void nType(String old, String now);
     static native void nOpen(String text);
 
@@ -91,13 +95,40 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         setContentView(view);
         view.requestFocus();
         w.getDecorView().setOnApplyWindowInsetsListener((v, i) -> { insets(i); return i; });
-        if (Build.VERSION.SDK_INT >= 33)
+        if (!tv) fastest(w);
+        if (Build.VERSION.SDK_INT >= 34) Back.register(this);
+        else if (Build.VERSION.SDK_INT >= 33)
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,
                 () -> nTap(KEY_BACK));
         applyFullscreen();
         applyAwake();
         // Not again when Android restores the activity or the user comes back through the list of recent apps.
         if (saved == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) receive(getIntent());
+    }
+
+    /** The highest refresh rate at the resolution in use. The core draws only when something moves, so it costs nothing at rest. */
+    private void fastest(Window w) {
+        Display d = getWindowManager().getDefaultDisplay();
+        Display.Mode now = d.getMode(), best = now;
+        for (Display.Mode m : d.getSupportedModes())
+            if (m.getPhysicalWidth() == now.getPhysicalWidth() && m.getPhysicalHeight() == now.getPhysicalHeight()
+                && m.getRefreshRate() > best.getRefreshRate() + 1) best = m;
+        if (best == now) return;
+        WindowManager.LayoutParams p = w.getAttributes();
+        p.preferredDisplayModeId = best.getModeId();
+        w.setAttributes(p);
+    }
+
+    /** The back gesture moves the page along while the finger is still down. A class of its own: older Androids lack the interface. */
+    private static final class Back implements OnBackAnimationCallback {
+        private static final int MOVE = 14, CANCEL = 15;   // PIPE_EV_BACK_*
+        static void register(Main m) {
+            m.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, new Back());
+        }
+        @Override public void onBackStarted(BackEvent e) { nBack(MOVE, 0); }
+        @Override public void onBackProgressed(BackEvent e) { nBack(MOVE, e.getProgress()); }
+        @Override public void onBackCancelled() { nBack(CANCEL, 0); }
+        @Override public void onBackInvoked() { nTap(KEY_BACK); }
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -220,6 +251,9 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         playing = on;
         ui(m -> { m.applyAwake(); m.applyPip(); });
         Play.refreshSoon();
+    }
+    static void buzz(boolean firm) {
+        ui(m -> m.view.performHapticFeedback(firm ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.CLOCK_TICK));
     }
     static void title(String s) { title = s; Play.refreshSoon(); }
     static void copy(String s) {

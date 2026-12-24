@@ -18,6 +18,8 @@ void menu_end(Ui *ui)
 void menu_video(Ui *ui, const Item *it, int place, float x, float y)
 {
     menu_end(ui);
+    ui->mo.sheet = (Spring){1, 0, 0};
+    ui->mo.closing = false;
     ui->menu = (Menu){.kind = MENU_VIDEO, .item = item_dup(it), .place = place, .x = x, .y = y, .back = ui->focus};
     ui->focus = 0;
     ui_need(ui, 0);
@@ -27,6 +29,8 @@ void menu_open(Ui *ui, MenuKind kind)
 {
     u64 back = ui->menu.kind ? ui->menu.back : ui->focus;
     float x = ui->menu.kind ? ui->menu.x : ui->in.click_x, y = ui->menu.kind ? ui->menu.y : ui->in.click_y;
+    ui->mo.sheet = (Spring){ui->menu.kind ? 0.3f : 1, 0, 0};
+    ui->mo.closing = false;
     menu_end(ui);
     ui->menu = (Menu){.kind = kind, .back = back, .x = x, .y = y};
     ui->focus = 0;
@@ -125,6 +129,13 @@ static void finish(Ui *ui)
     MenuKind next = ui->menu_next;
     ui->menu_next = MENU_NONE;
     ui->menu_close = false;
+    bool sheet = touch_ui(ui) && !ui->wide;
+    if (sheet && !next && ui->menu.kind && ui->mo.sheet.x < 0.98f) {   // first it goes down
+        ui->mo.closing = true;
+        ui_need(ui, 0);
+        return;
+    }
+    ui->mo.closing = false;
     if (next) {
         menu_open(ui, next);
     } else if (ui->menu.kind) {
@@ -140,7 +151,7 @@ static void finish(Ui *ui)
 void menu_draw(Ui *ui)
 {
     Menu *m = &ui->menu;
-    if (ui->menu_close || ui->menu_next)
+    if (ui->menu_close || ui->menu_next || (ui->mo.closing && ui->mo.sheet.x >= 0.98f))
         finish(ui);
     if (!m->kind)
         return;
@@ -148,19 +159,27 @@ void menu_draw(Ui *ui)
     int n = entries(ui, e);
     bool sheet = !ui->wide;
     float row = UX(48), pad = UX(8), w = sheet ? ui->W : UX(320), edge = UX(ui->tv ? 32 : 12);
-    float h = fminf((float)n * row, ui->H * 0.62f), bottom = sheet ? ui->in_b + pad : pad;
+    if (sheet && touch_ui(ui))
+        pad = UX(18);
+    float h = fminf((float)n * row, ui->H * 0.62f), bottom = sheet ? ui->in_b + UX(8) : pad;
     Rect r = {CLAMP(m->x - w / 2, edge, fmaxf(edge, ui->W - w - edge)), m->y, w, h + pad + bottom};
     if (sheet)
         r = (Rect){0, ui->H - r.h, w, r.h};
     else if (m->kind != MENU_VIDEO)
         r.y = m->y - r.h - UX(28);
     r.y = roundf(CLAMP(r.y, edge * !sheet, fmaxf(0, ui->H - r.h - edge * !sheet)));
+    float down = sheet && touch_ui(ui) ? CLAMP(ui->mo.sheet.x, 0.f, 1.f) : 0, round = touch_ui(ui) ? UX(20) : 0;
+    if (down > 0)
+        r.y = roundf(r.y + (r.h + UX(20)) * down);
+    ui->mo.inert = ui->mo.closing;
     ui->layer = 1;
     ui->group = GROUP_PAGE + 9;
     if (sheet || ui->tv)
-        gfx_rect(ui->g, (Rect){0, 0, ui->W, ui->H}, 0, 0x00000080);
+        gfx_rect(ui->g, (Rect){0, 0, ui->W, ui->H}, 0, with_alpha(0x000000ff, 0.5f * (1 - down)));
     gfx_shadow(ui->g, r, UX(16), UX(28), ui->t->shadow);
-    gfx_rect(ui->g, r, sheet ? 0 : UX(14), ui->t->surface);
+    gfx_rect(ui->g, sheet ? (Rect){r.x, r.y, r.w, r.h + round} : r, sheet ? round : UX(14), ui->t->surface);
+    if (sheet && round > 0)   // something to take hold of
+        gfx_rect(ui->g, (Rect){ui->W / 2 - UX(18), r.y + UX(7), UX(36), UX(4)}, UX(2), ui->t->hover);
     if (!sheet)
         gfx_border(ui->g, r, UX(14), fmaxf(1, UX(1)), ui->t->line);
     hit(ui, ID("menu"), r, HIT_BLOCK);
@@ -168,7 +187,7 @@ void menu_draw(Ui *ui)
     float off = area_begin(ui, &m->scroll, view, false);
     int chosen = 0;
     for (int i = 0; i < n; i++) {
-        Rect line = {r.x + pad, view.y + (float)i * row - off, r.w - 2 * pad, row};
+        Rect line = {r.x + UX(8), view.y + (float)i * row - off, r.w - UX(16), row};
         u64 id = id_at(ID("entry"), (u64)(i + 100 * (int)m->kind));
         u32 st = hit(ui, id, line, HIT_FOCUS | (e[i].on || !i ? HIT_FIRST : 0));
         if (st & CLICKED)
@@ -188,6 +207,7 @@ void menu_draw(Ui *ui)
                       ui->t->text3, e[i].value);
     }
     area_end(ui, (float)n * row);
+    ui->mo.inert = false;
     ui->layer = 0;
     ui->group = GROUP_PAGE;
     if (chosen) {

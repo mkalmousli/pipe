@@ -145,7 +145,10 @@ static void core_handoff(void *core, PipeHandoff *out)
     Core *c = core;
     if (c->adopted)
         core_snapshot(c, out);
-    out->player = c->ui->w.player;
+    Watch *w = &c->ui->w;
+    if (w->boost && w->player.ops)   // the next core does not know about the finger on the picture
+        w->player.ops->rate(w->player.self, w->rate);
+    out->player = w->player;
     c->ui->w.player = (PipePlayer){0};
     begin_shutdown(c, false);   // the next core has the lists now and writes them
 }

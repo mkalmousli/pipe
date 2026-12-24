@@ -17,7 +17,7 @@ float bar_h(const Ui *ui)
     return ui->wide ? 0 : UX(60) + ui->in_b;
 }
 
-static float rail_w(const Ui *ui)
+float rail_w(const Ui *ui)
 {
     return ui->wide ? UX(ui->tv ? 116 : 84) + ui->in_l : 0;
 }
@@ -153,22 +153,35 @@ static void toast(Ui *ui)
     set_alpha(ui, 1);
 }
 
-void shell_draw(Ui *ui)
+void shell_top(Ui *ui)
 {
-    if (!ui->immersive) {
-        if (ui->wide) {
-            if (!ui->tv)
-                header(ui);
-            rail(ui);
-        } else {
-            if (page_top(ui)->kind != PG_WATCH)
-                header(ui);
-            else if (ui->in_t > 0)
-                gfx_rect(ui->g, (Rect){0, 0, ui->W, ui->in_t}, 0, 0x000000ff);
-            tab_bar(ui);
-        }
-    }
-    player_mini(ui);
+    if (ui->immersive || ui->tv)
+        return;
+    if (ui->wide || page_top(ui)->kind != PG_WATCH)
+        header(ui);
+    else if (ui->in_t > 0)
+        gfx_rect(ui->g, (Rect){0, 0, ui->W, ui->in_t}, 0, 0x000000ff);
+}
+
+void shell_tabs(Ui *ui)
+{
+    if (ui->wide)
+        rail(ui);
+    else
+        tab_bar(ui);
+}
+
+void shell_over(Ui *ui)
+{
     menu_draw(ui);
     toast(ui);
+}
+
+void shell_draw(Ui *ui)
+{
+    shell_top(ui);
+    if (!ui->immersive)
+        shell_tabs(ui);
+    player_mini(ui);
+    shell_over(ui);
 }

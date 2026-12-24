@@ -26,7 +26,9 @@
 // ---- input ----
 enum { PIPE_EV_NONE, PIPE_EV_KEY_DOWN, PIPE_EV_KEY_UP, PIPE_EV_TEXT, PIPE_EV_POINTER_DOWN, PIPE_EV_POINTER_MOVE,
        PIPE_EV_POINTER_UP, PIPE_EV_POINTER_CANCEL, PIPE_EV_WHEEL, PIPE_EV_FOCUS, PIPE_EV_BLUR, PIPE_EV_OPEN_URL,
-       PIPE_EV_SUSPEND, PIPE_EV_RESUME };
+       PIPE_EV_SUSPEND, PIPE_EV_RESUME,
+       PIPE_EV_BACK_MOVE,      // the system's back gesture is under way, x: how far, 0 to 1. Then KEY_BACK, or
+       PIPE_EV_BACK_CANCEL };  // it was let go
 // Printable keys use their lower-case ASCII code. A TV remote maps onto the same keys.
 enum { PIPE_KEY_ENTER = 13, PIPE_KEY_ESCAPE = 27, PIPE_KEY_SPACE = 32, PIPE_KEY_BACKSPACE = 8, PIPE_KEY_TAB = 9,
        PIPE_KEY_DELETE = 127, PIPE_KEY_UP = 256, PIPE_KEY_DOWN, PIPE_KEY_LEFT, PIPE_KEY_RIGHT, PIPE_KEY_HOME, PIPE_KEY_END,
@@ -48,6 +50,7 @@ typedef struct PipeEvent {
 // ---- host ----
 enum { PIPE_FORM_DESKTOP, PIPE_FORM_TOUCH, PIPE_FORM_TV };
 enum { PIPE_SWAP_NONE, PIPE_SWAP_LOADING, PIPE_SWAP_PREPARING, PIPE_SWAP_DONE, PIPE_SWAP_REJECTED };
+enum { PIPE_HAPTIC_TICK, PIPE_HAPTIC_FIRM };   // something snapped into place; something was picked up
 typedef struct PipeHost PipeHost;
 struct PipeHost {
     uint32_t size, abi;
@@ -78,6 +81,7 @@ struct PipeHost {
     void *native[4];          // Android: JavaVM*, activity jobject, ANativeWindow*, AAssetManager*. Else NULL.
     // Appended; look at `size` before reading.
     const char *language;     // what the system speaks, "de-DE" or "de_DE.UTF-8"; NULL or "" unknown
+    void (*haptic)(PipeHost *, int kind);     // main thread, NULL if the device cannot: PIPE_HAPTIC_*
 };
 
 // ---- player (stable: driven across a core swap) ----

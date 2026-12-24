@@ -1,9 +1,16 @@
 // AAudio playback on the joinable worker. Android owns the native stream buffers.
 #include "audio.h"
 
-#ifdef __ANDROID__
+#if defined __ANDROID__ || defined PIPE_FAKE_AAUDIO
+#ifdef PIPE_FAKE_AAUDIO   // tests/test_audio_droid.c
+#include "../../tests/fakes/aaudio.h"
+#define LIBRARY NULL      // the program itself
+#else
 #include <aaudio/AAudio.h>
+#define LIBRARY "libaaudio.so"
+#endif
 #include <dlfcn.h>
+#include <sys/resource.h>
 #include <time.h>
 
 bool audio_running(const AudioOut *a);
@@ -19,7 +26,7 @@ void audio_silent_reset(AudioOut *a);
     X(AAudioStreamBuilder_setFormat) X(AAudioStreamBuilder_setChannelCount) \
     X(AAudioStreamBuilder_setBufferCapacityInFrames) X(AAudioStreamBuilder_openStream) \
     X(AAudioStream_close) X(AAudioStream_getFormat) X(AAudioStream_getChannelCount) X(AAudioStream_getSampleRate) \
-    X(AAudioStream_getBufferCapacityInFrames) X(AAudioStream_setBufferSizeInFrames) X(AAudioStream_getState) \
+    X(AAudioStream_getBufferCapacityInFrames) X(AAudioStream_setBufferSizeInFrames) X(AAudioStream_getState) X(AAudioStream_waitForStateChange) X(AAudioStream_getFramesPerBurst) \
     X(AAudioStream_requestStart) X(AAudioStream_requestPause) X(AAudioStream_requestFlush) X(AAudioStream_write) \
     X(AAudioStream_getFramesWritten) X(AAudioStream_getFramesRead) X(AAudioStream_getTimestamp) \
     X(AAudioStream_getXRunCount)
@@ -29,7 +36,7 @@ enum { BLOCK = 480 };
 typedef struct AndroidAudio {
     void *lib;
     AAudioStream *stream;
-    int rate, target, capacity, offset, count, xruns;
+    int rate, burst, target, capacity, offset, count, xruns;
     unsigned control;
     bool flush;
     u64 deadline;
@@ -41,7 +48,7 @@ typedef struct AndroidAudio {
 
 static void load(AndroidAudio *d)
 {
-    d->lib = dlopen("libaaudio.so", RTLD_LOCAL | RTLD_NOW);
+    d->lib = dlopen(LIBRARY, RTLD_LOCAL | RTLD_NOW);
     if (!d->lib)
         return;
 #define LOAD(name) if (!(d->name = (__typeof__(d->name))dlsym(d->lib, #name))) goto fail;
@@ -72,7 +79,7 @@ static bool open_stream(AndroidAudio *d)
     d->AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
     d->AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
     d->AAudioStreamBuilder_setChannelCount(builder, 2);
-    d->AAudioStreamBuilder_setBufferCapacityInFrames(builder, 4800);
+    d->AAudioStreamBuilder_setBufferCapacityInFrames(builder, 24000);
     aaudio_result_t result = d->AAudioStreamBuilder_openStream(builder, &d->stream);
     d->AAudioStreamBuilder_delete(builder);
     if (result != AAUDIO_OK)
@@ -83,7 +90,10 @@ static bool open_stream(AndroidAudio *d)
         d->AAudioStream_getFormat(d->stream) != AAUDIO_FORMAT_PCM_FLOAT ||
         d->AAudioStream_getChannelCount(d->stream) != 2)
         return false;
-    d->target = d->AAudioStream_setBufferSizeInFrames(d->stream, MIN(d->capacity, d->rate * 70 / 1000));
+    // The mixer takes whole bursts, 40 ms and more on some phones: with less than three in hand every hiccup is heard.
+    // The clock knows about the delay, so a video loses nothing by it.
+    d->burst = CLAMP(d->AAudioStream_getFramesPerBurst(d->stream), 1, d->capacity);
+    d->target = d->AAudioStream_setBufferSizeInFrames(d->stream, MIN(d->capacity, MAX(d->rate * 120 / 1000, 3 * d->burst)));
     d->xruns = d->AAudioStream_getXRunCount(d->stream);
     return d->target > 0;
 }
@@ -106,8 +116,11 @@ static bool render(AndroidAudio *d, AudioOut *a, u64 now)
     audio_timing(a, d->rate, latency);
 
     int xruns = d->AAudioStream_getXRunCount(s);
-    if (xruns > d->xruns && d->xruns >= 0)
+    if (xruns > d->xruns && d->xruns >= 0) {
         audio_starved(a);
+        int more = d->AAudioStream_setBufferSizeInFrames(s, MIN(d->capacity, d->target + d->burst));
+        d->target = more > 0 ? more : d->target;
+    }
     d->xruns = xruns;
     int available = d->target - (int)queued;
     if (d->offset == d->count) {
@@ -136,9 +149,13 @@ static bool tick(AndroidAudio *d, AudioOut *a, u64 now)
         d->flush = true;
     }
     d->control = control;
-    aaudio_stream_state_t state = d->AAudioStream_getState(d->stream);
+    // getState() alone repeats what was last noticed; asking for a change makes the stream look.
+    aaudio_stream_state_t state = d->AAudioStream_getState(d->stream), next = state;
+    if (d->AAudioStream_waitForStateChange(d->stream, state, &next, 0) == AAUDIO_OK)
+        state = next;
     switch (state) {
-    case AAUDIO_STREAM_STATE_STARTING:
+    case AAUDIO_STREAM_STATE_STARTING:   // most devices start only once they were given sound
+        return now < d->deadline && ((control & 1) || d->flush || render(d, a, now));
     case AAUDIO_STREAM_STATE_PAUSING:
     case AAUDIO_STREAM_STATE_FLUSHING:
         return now < d->deadline;
@@ -166,13 +183,14 @@ static bool tick(AndroidAudio *d, AudioOut *a, u64 now)
     audio_timing(a, d->rate, 0);
     if (control & 1)
         return true;
-    d->deadline = now + 250000000;
+    d->deadline = now + 2000000000;      // Bluetooth takes its time
     return d->AAudioStream_requestStart(d->stream) == AAUDIO_OK;
 }
 
 void audio_device_run(AudioOut *a)
 {
     AndroidAudio d = {0};
+    setpriority(PRIO_PROCESS, 0, -16);    // like Android's own sound threads; failing is no harm
     load(&d);
     u64 retry = 0;
     while (audio_running(a)) {

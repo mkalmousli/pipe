@@ -72,8 +72,30 @@ static void welcome(Ui *ui, Page *p, float y)
     topics(ui, p, y, true);
 }
 
+// Pulled down far enough, letting go looks for new videos.
+static void pull_sign(Ui *ui, const Page *p)
+{
+    Rect v = ui->view;
+    float part = fminf(1, -p->scroll.pos / UX(PULL_FAR)), d = UX(40) * part;
+    if (ui->mo.refreshing && !feed_busy(ui) && ui->feed.started)
+        ui->mo.refreshing = false;
+    if (ui->mo.refreshing) {
+        float at = (float)(ui->now / 1000000 % 1100) / 1100, w = v.w * 0.3f;
+        gfx_rect(ui->g, (Rect){v.x - w + (v.w + w) * smooth(at), v.y, w, UX(3)}, UX(1.5f), ui->t->accent);
+        ui_need(ui, 0);
+    }
+    if (part <= 0.05f)
+        return;
+    bool ready = part >= 1;
+    float cx = v.x + v.w / 2, cy = v.y - p->scroll.pos / 2;
+    gfx_rect(ui->g, (Rect){cx - d / 2, cy - d / 2, d, d}, d / 2, ready ? ui->t->accent : ui->t->raised);
+    draw_icon(ui, IC_REFRESH, cx, cy, d * 0.55f, ready ? ui->t->on_accent : ui->t->text2);
+}
+
 void home_page(Ui *ui, Page *p)
 {
+    if (touch_ui(ui))
+        pull_sign(ui, p);
     Rect v = ui->view;
     const Store *s = &ui->store;
     float off = area_begin(ui, &p->scroll, v, false), top = v.y + UX(ui->tv ? 36 : 16) - off, y = top;

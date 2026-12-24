@@ -24,7 +24,7 @@ static void scrub_bar(Ui *ui, float x, float cy, float w)
         k->scrubbing = true;
         k->scrub_us = pointed;
         watch_controls(ui);
-    } else if (k->scrubbing) {
+    } else if (k->scrubbing && ui->mo.grip != GRIP_SEEK) {
         k->scrubbing = false;
         watch_seek(ui, k->scrub_us);
     }

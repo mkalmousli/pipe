@@ -26,6 +26,17 @@ static const char vertex[] =
     "void main(){ gl_Position=vec4(pos*screen+vec2(-1.,1.),0.,1.);"
     "vUV=uv; p=local; s=shape; a=top; b=bottom; m=mode; }\n";
 
+// Text, plain rectangles and square pictures: one look into a texture and no branch. Weak GPUs live from this.
+// k.x: the texture's colour does not count, k.y: nor does its alpha.
+static const char flat_vertex[] =
+    "attribute positionp vec2 pos; attribute vec2 uv; attribute vec4 top; attribute float mode;\n"
+    "uniform positionp vec2 screen; varying vec2 vUV; varying vec4 a; varying vec2 k;\n"
+    "void main(){ gl_Position=vec4(pos*screen+vec2(-1.,1.),0.,1.);"
+    "vUV=uv; a=top; k=vec2(mode<4.5?1.:0.,mode<.5?1.:0.); }\n";
+static const char flat_fragment[] =
+    "uniform sampler2D tex0; varying vec2 vUV; varying vec4 a; varying vec2 k;\n"
+    "void main(){vec4 c=a*max(texture2D(tex0,vUV),k.xxxy); gl_FragColor=vec4(c.rgb*c.a,c.a);}\n";
+
 #define SDF "geom float sd(){geom vec2 q=abs(p)-(s.xy-vec2(s.z));" \
             "geom vec2 e=max(q,0.); geom float d=max(e.x,e.y);" \
             "return d*length(e/max(d,1.))+min(max(q.x,q.y),0.)-s.z;}\n"
@@ -99,12 +110,13 @@ static GLuint compile(Gfx *g, GLenum type, const char *extension, const char *fi
     return 0;
 }
 
-bool gfx_program(Gfx *g, Program *p, bool video, bool external)
+bool gfx_program(Gfx *g, Program *p, ProgramKind kind)
 {
-    GLuint vs = compile(g, GL_VERTEX_SHADER, "", vertex, "");
+    bool flat = kind == PROGRAM_FLAT, external = kind == PROGRAM_EXTERNAL, video = external || kind == PROGRAM_VIDEO;
+    GLuint vs = compile(g, GL_VERTEX_SHADER, "", flat ? flat_vertex : vertex, "");
     GLuint fs = compile(g, GL_FRAGMENT_SHADER,
                          external ? "#extension GL_OES_EGL_image_external : require\n" : "",
-                         video ? (external ? external_sample : video_sample) : fragment,
+                         video ? (external ? external_sample : video_sample) : flat ? flat_fragment : fragment,
                          video ? video_fragment : "");
     GLuint id = vs && fs ? g->gl.CreateProgram() : 0;
     GLint ok = 0;

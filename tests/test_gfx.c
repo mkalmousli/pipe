@@ -239,7 +239,7 @@ static void showcase(Gfx *g, Str png, Str jpeg, PipeTexture i420, PipeTexture nv
     gfx_unclip(g);
     gfx_unclip(g);
     gfx_shadow(g,(Rect){512,147,445,255},25,16,0x000000a0);
-    assert(gfx_image(g,(Rect){512,138,445,255},24,png,true));
+    assert(gfx_image(g,(Rect){512,138,445,255},24,png,true,0));
     gfx_border(g,(Rect){512,138,445,255},24,1,0x8c9fc1ff);
     gfx_rect(g,(Rect){532,330,145,43},13,0x142039e8);
     gfx_text(g,FONT_BOLD,18,546,341,white,S("PNG  /  cover"));
@@ -253,7 +253,7 @@ static void showcase(Gfx *g, Str png, Str jpeg, PipeTexture i420, PipeTexture nv
     gfx_text(g,FONT_REGULAR,25,711,503,white,hebrew);
     gfx_text(g,FONT_REGULAR,25,711,542,white,cjk);
     gfx_text(g,FONT_REGULAR,32,711,580,white,emoji);
-    gfx_image(g,(Rect){42,600,163,108},12,jpeg,false);
+    gfx_image(g,(Rect){42,600,163,108},12,jpeg,false,0);
     gfx_text(g,FONT_BOLD,21,219,629,white,S("JPEG / contain"));
     gfx_text(g,FONT_REGULAR,17,219,657,muted,S("Asynchronous decode and upload"));
     gfx_end(g);
@@ -350,7 +350,7 @@ static void cards(Gfx *g, const Str *urls)
     for (int i = 0; i < 40; i++) {
         Rect r = {20+(i%8)*121,20+(i/8)*142,112,130};
         gfx_gradient(g,r,9,0x263855ff,0x1b2941ff);
-        assert(gfx_image(g,(Rect){r.x+5,r.y+5,102,57},6,urls[i],true));
+        assert(gfx_image(g,(Rect){r.x+5,r.y+5,102,57},6,urls[i],true,0));
         gfx_text(g,FONT_BOLD,16,r.x+6,r.y+67,0xffffffff,S("Night drive"));
         gfx_text(g,FONT_REGULAR,13,r.x+6,r.y+86,0xc0cce0ff,S("Rainy streets"));
         gfx_text(g,FONT_REGULAR,12,r.x+6,r.y+105,0xa0b0c9ff,S("22 min  •  HD"));
@@ -379,9 +379,9 @@ static void benchmark(Gfx *g, const Str *urls, bool driver)
     }
     skip_raster = skip_draw = false;
     qsort(samples,COUNT(samples),sizeof *samples,time_order);
-    printf("40 cards/images, 120 text runs, %d draws, %s: p50 %.3f ms, p95 %.3f ms (%d frames)\n",
+    fprintf(stderr, "40 cards/images, 120 text runs, %d draws, %s: p50 %.3f ms, p95 %.3f ms (%d frames)\n",
            calls,driver ? "empty scissor" : "draws intercepted",samples[60]/1e6,samples[114]/1e6,COUNT(samples));
-    assert(calls <= 81);
+    assert(calls <= 121);   // per card: rounded shapes, its picture, its text with the cheap shader
 }
 static void wait_images(Gfx *g, const Str *urls, int n)
 {

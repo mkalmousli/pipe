@@ -29,6 +29,7 @@ void ui_free(Ui *ui)
     watch_close(ui);
     feed_clear(ui);
     page_free(ui->nav_page);
+    motion_free(ui);
     while (ui->n_pages)
         page_free(ui->pages[--ui->n_pages]);
     store_free(&ui->store);
@@ -90,24 +91,31 @@ static void take_answers(Ui *ui)
     }
 }
 
+void (*const page_draw[PG_KINDS])(Ui *, Page *) = {home_page, search_page, list_page, library_page, settings_page, watch_page};
+
 static void draw(Ui *ui)
 {
-    static void (*const pages[PG_KINDS])(Ui *, Page *) = {home_page, search_page, list_page, library_page, settings_page, watch_page};
     arena_reset(&ui->frame);
     ui->tick++;
     ui->n_pictures = 0;
     ui->t = ui->store.set.light ? &theme_light : &theme_dark;
     choose_language(ui);
+    motion_step(ui);
     input_begin(ui);
     shell_layout(ui);
     gfx_begin(ui->g, (int)ui->W, (int)ui->H, ui->t->bg);
-    Page *p = page_top(ui);
-    ui->fade = 1 - smooth(anim(ui, ID("page"), 0, 200));
     set_alpha(ui, 1);
-    pages[p->kind](ui, p);
-    ui->fade = 1;
-    set_alpha(ui, 1);
-    shell_draw(ui);
+    if (touch_ui(ui)) {
+        stage_draw(ui);
+    } else {
+        Page *p = page_top(ui);
+        ui->fade = 1 - smooth(anim(ui, ID("page"), 0, 200));
+        set_alpha(ui, 1);
+        page_draw[p->kind](ui, p);
+        ui->fade = 1;
+        set_alpha(ui, 1);
+        shell_draw(ui);
+    }
     input_end(ui);
     gfx_end(ui->g);
     ui->first = false;

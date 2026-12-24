@@ -21,6 +21,8 @@ static u64 presentation(Player *p, u64 now)
         p->vsync_ns = p->vsync_ns ? p->vsync_ns : 16666667;
         return now + p->vsync_ns;
     }
+    if (past >= 4000000 && past < p->vsync_ns * 3 / 4)
+        p->vsync_ns = past;              // 90 or 120 Hz: the first guess was too slow, and counting would run ahead
     u64 steps = (past + p->vsync_ns / 2) / p->vsync_ns;
     if (steps <= 1 && past > 3000000)
         p->vsync_ns = (p->vsync_ns * 31 + CLAMP(past, 4000000u, 50000000u)) / 32;

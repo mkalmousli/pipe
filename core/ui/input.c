@@ -12,6 +12,8 @@ static Rect hit_clip(const Ui *ui)
 
 u32 hit(Ui *ui, u64 id, Rect r, u32 flags)
 {
+    if (ui->mo.inert)
+        return 0;
     Rect clip = hit_clip(ui);
     if (ui->n_hits < MAX_HITS)
         ui->hits[ui->n_hits++] = (Hit){id, r, clip, flags, ui->group, ui->layer, ui->area};
@@ -47,6 +49,10 @@ u32 hit(Ui *ui, u64 id, Rect r, u32 flags)
 
 float area_begin(Ui *ui, Scroll *s, Rect view, bool horizontal)
 {
+    if (ui->mo.inert) {
+        clip_push(ui, view);
+        return roundf(s->pos);
+    }
     if (scroll_step(s, ui->dt))
         ui_need(ui, 0);
     clip_push(ui, view);
@@ -59,6 +65,10 @@ float area_begin(Ui *ui, Scroll *s, Rect view, bool horizontal)
 
 void area_end(Ui *ui, float content)
 {
+    if (ui->mo.inert) {
+        clip_pop(ui);
+        return;
+    }
     if (ui->area < 0)
         return;
     Area *a = &ui->areas[ui->area];
@@ -153,7 +163,7 @@ static void pointer_down(Ui *ui, const PipeEvent *e)
     in->down_x = in->last_x = e->x;
     in->down_y = in->last_y = e->y;
     in->down_at = in->move_at = ui->now;
-    in->speed = 0;
+    in->vx = in->vy = 0;
     in->press = h ? h->id : 0;
     in->drag = NULL;
     for (int axis = 0; axis < 2 && in->touch; axis++) {
@@ -177,7 +187,7 @@ static void pointer_move(Ui *ui, const PipeEvent *e)
     if (!in->moved && hypotf(dx, dy) > UX(in->touch ? 9 : 4)) {
         in->moved = true;
         const Hit *h = find_hit(ui, in->press);
-        if (in->touch && !in->scrolling && !(h && (h->flags & HIT_GRAB))) {
+        if (in->touch && !in->scrolling && !(h && (h->flags & HIT_GRAB)) && !gesture_begin(ui, dx, dy)) {
             bool level = fabsf(dx) > fabsf(dy);
             Area *a = area_at(ui, in->down_x, in->down_y, level);
             in->press = 0;
@@ -194,11 +204,16 @@ static void pointer_move(Ui *ui, const PipeEvent *e)
         float step = in->drag_x ? in->last_x - e->x : in->last_y - e->y;
         if (a)
             scroll_drag(a->s, step, in->drag_x ? a->view.w : a->view.h);
+    }
+    if (in->moved) {
         // Several moves share one frame: spread their distance over the time since the last frame that had one.
-        u64 dt = MAX(ui->now - in->move_at, UINT64_C(4000000));
-        in->speed = in->speed * 0.4f + 0.6f * step * 1e9f / (float)dt;
+        float per_s = 1e9f / (float)MAX(ui->now - in->move_at, UINT64_C(4000000));
+        in->vx = in->vx * 0.4f + 0.6f * per_s * (e->x - in->last_x);
+        in->vy = in->vy * 0.4f + 0.6f * per_s * (e->y - in->last_y);
         in->move_at = ui->now;
     }
+    if (ui->mo.grip)
+        gesture_move(ui, e->x, e->y);
     in->last_x = e->x;
     in->last_y = e->y;
 }
@@ -209,11 +224,18 @@ static void pointer_up(Ui *ui, const PipeEvent *e, bool cancelled)
     if (!in->down || e->button)
         return;
     in->down = false;
-    if (in->scrolling) {
+    if (ui->mo.grip) {
+        gesture_end(ui, cancelled);
+    } else if (in->scrolling) {
         Area *a = dragged(ui);
         bool held = ui->now - in->move_at > 80000000 || !in->moved;
+        Page *top = page_top(ui);
+        if (a && a->s == &top->scroll && top->kind == PG_HOME && a->s->pos < -UX(PULL_FAR) && !cancelled) {
+            ui->mo.refreshing = true;
+            feed_restart(ui);
+        }
         if (a)
-            scroll_release(a->s, held || cancelled ? 0 : in->speed);
+            scroll_release(a->s, held || cancelled ? 0 : in->drag_x ? -in->vx : -in->vy);
         in->scrolling = false;
     } else if (!cancelled && in->press) {
         const Hit *h = top_hit(ui, e->x, e->y);
@@ -245,6 +267,10 @@ void input_event(Ui *ui, const PipeEvent *e)
 {
     Input *in = &ui->in;
     bool pointer = e->type >= PIPE_EV_POINTER_DOWN && e->type <= PIPE_EV_POINTER_CANCEL;
+    if (pointer && e->touch && e->pointer == 1 && in->down) {
+        gesture_second(ui, e);
+        return;
+    }
     if (pointer) {
         if (e->pointer != 0 && !(e->type == PIPE_EV_POINTER_DOWN && !in->down))
             return;   // only the first finger drives the interface
@@ -291,6 +317,12 @@ void input_event(Ui *ui, const PipeEvent *e)
     case PIPE_EV_SUSPEND:
         watch_remember(ui);
         break;
+    case PIPE_EV_RESUME:
+        if (ui->up)
+            update_check_now(ui->up);
+        break;
+    case PIPE_EV_BACK_MOVE:
+    case PIPE_EV_BACK_CANCEL: gesture_back(ui, e); break;
     default: break;
     }
     if (pointer && !e->touch && watch_shown(ui))   // a tap decides for itself
@@ -307,6 +339,7 @@ void input_begin(Ui *ui)
             if (held >= LONG_PRESS_NS) {
                 in->menu = in->press;
                 in->press = 0;
+                buzz(ui, PIPE_HAPTIC_FIRM);
                 in->click_x = in->down_x;
                 in->click_y = in->down_y;
             } else {
@@ -325,6 +358,7 @@ void input_begin(Ui *ui)
             ui_need(ui, LONG_PRESS_NS - held);
         }
     }
+    gesture_hold(ui);
     ui->n_hits = ui->n_areas = ui->n_clips = 0;
     ui->area = -1;
     ui->layer = 0;

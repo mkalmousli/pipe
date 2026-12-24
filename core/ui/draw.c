@@ -103,11 +103,15 @@ float draw_box(Ui *ui, FontId f, float size, Rect r, Color c, Str s, int lines, 
     return gfx_text_box(ui->g, f, px(ui, size), r, c, s, lines, roundf(size * ui->u * 0.12f), draw);
 }
 
-void draw_picture(Ui *ui, Rect r, float radius, Str url, bool cover)
+void draw_picture(Ui *ui, Rect r, float radius, Str url, Color back)
 {
-    if (!url.n || !visible(ui, r))
+    if (!visible(ui, r))
         return;
+    if (!url.n) {
+        gfx_rect(ui->g, r, radius, back);
+        return;
+    }
     if (ui->n_pictures < MAX_PICTURES)
         ui->pictures[ui->n_pictures++] = url;
-    gfx_image(ui->g, r, radius, url, cover);
+    gfx_image(ui->g, r, radius, url, true, back);
 }

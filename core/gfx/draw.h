@@ -10,7 +10,7 @@ typedef struct Vertex {
 } Vertex;
 enum { DRAW_SOLID, DRAW_FILL, DRAW_BORDER, DRAW_SHADOW, DRAW_GLYPH, DRAW_IMAGE };
 enum { GFX_BATCH_VERTICES = 12288, GFX_BATCH_RUNS = 2048 };
-typedef struct DrawRun { GLuint texture; int first; } DrawRun;
+typedef struct DrawRun { GLuint texture; int first; bool flat; } DrawRun;   // flat: no corners, the cheap shader
 typedef struct Program {
     GLuint id;
     GLint screen, sample[3], kind, transfer, matrix, transform, alpha;
@@ -21,22 +21,24 @@ typedef struct GfxImages GfxImages;
 struct Gfx {
     PipeHost *host;
     Gl gl;
-    Program batch, video, external;
+    Program batch, flat, video, external;
     GLuint buffer, white, texture, bound_texture, current_program;
     Vertex vertices[GFX_BATCH_VERTICES];
     DrawRun runs[GFX_BATCH_RUNS];
     int count, run_count, stage, width, height, max_texture, attributes;
     Rect *clips;
     int clip_count, clip_cap;
-    float alpha;
+    float alpha, scale, dx, dy;    // on screen = drawn * scale + (dx, dy)
     bool drawing, oes, unpack_buffer;
     GfxFonts *fonts;
     GfxImages *images;
 };
 
 bool gfx_gl_load(Gfx *g);
-bool gfx_program(Gfx *g, Program *p, bool video, bool external);
+typedef enum { PROGRAM_SHAPES, PROGRAM_FLAT, PROGRAM_VIDEO, PROGRAM_EXTERNAL } ProgramKind;
+bool gfx_program(Gfx *g, Program *p, ProgramKind kind);
 void gfx_use(Gfx *g, const Program *p);
+Rect gfx_place(const Gfx *g, Rect r);   // where the transform puts it
 void gfx_flush(Gfx *g);
 void gfx_submit(Gfx *g, const Vertex *v, int n);
 GLuint gfx_texture(Gfx *g, GLenum format, int w, int h, const void *pixels);

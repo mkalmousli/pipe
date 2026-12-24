@@ -250,12 +250,14 @@ static Image *lookup(Gfx *g, Str url, int w, int h)
     return NULL;
 }
 
-bool gfx_image(Gfx *g, Rect r, float radius, Str url, bool cover)
+bool gfx_image(Gfx *g, Rect r, float radius, Str url, bool cover, Color back)
 {
     if (!(r.w > 0 && r.h > 0) || !isfinite(r.w) || !isfinite(r.h)) return false;
     int w = (int)ceilf(MIN(r.w,(float)IMAGE_EDGE_MAX));
     int h = (int)ceilf(MIN(r.h,(float)IMAGE_EDGE_MAX));
     Image *e = lookup(g,url,w,h);
+    float fade = e ? MIN(1.f,(float)(now_ns()-e->ready_at)/(FADE_MS*ms)) : 0;
+    if (fade < 1 || !cover) gfx_rect(g,r,radius,back);
     if (!e) return false;
     float uv[] = {0,0,1,1};
     float sx = r.w/e->width, sy = r.h/e->height;
@@ -270,7 +272,6 @@ bool gfx_image(Gfx *g, Rect r, float radius, Str url, bool cover)
         float iw = e->width*scale, ih = e->height*scale;
         r = (Rect){r.x+(r.w-iw)*.5f,r.y+(r.h-ih)*.5f,iw,ih};
     }
-    float fade = MIN(1.f,(float)(now_ns()-e->ready_at)/(FADE_MS*ms));
     if (fade < 1) g->images->fading = true;
     gfx_quad(g,r,radius,0,0xffffffff,0xffffffff,DRAW_IMAGE,e->texture,uv,fade);
     return true;

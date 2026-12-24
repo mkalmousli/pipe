@@ -29,10 +29,10 @@ int gfx_prepare(Gfx *g, u64 budget_ns)
         bool ok = true;
         switch (g->stage) {
         case 0: ok = gfx_gl_load(g); break;
-        case 1: ok = gfx_program(g, &g->batch, false, false); break;
-        case 2: ok = gfx_program(g, &g->video, true, false); break;
+        case 1: ok = gfx_program(g, &g->batch, PROGRAM_SHAPES) && gfx_program(g, &g->flat, PROGRAM_FLAT); break;
+        case 2: ok = gfx_program(g, &g->video, PROGRAM_VIDEO); break;
         case 3:
-            if (g->oes) g->oes = gfx_program(g, &g->external, true, true);
+            if (g->oes) g->oes = gfx_program(g, &g->external, PROGRAM_EXTERNAL);
             break;
         case 4: {
             const u8 white[] = {255,255,255,255};
@@ -62,6 +62,7 @@ void gfx_free(Gfx *g)
         if (g->buffer) g->gl.DeleteBuffers(1, &g->buffer);
         if (g->white) g->gl.DeleteTextures(1, &g->white);
         if (g->batch.id) g->gl.DeleteProgram(g->batch.id);
+        if (g->flat.id) g->gl.DeleteProgram(g->flat.id);
         if (g->video.id) g->gl.DeleteProgram(g->video.id);
         if (g->external.id) g->gl.DeleteProgram(g->external.id);
     }
@@ -121,7 +122,8 @@ void gfx_begin(Gfx *g, int width, int height, Color clear)
     if (g->stage != 5 || width <= 0 || height <= 0) return;
     g->width = width;
     g->height = height;
-    g->alpha = 1;
+    g->alpha = g->scale = 1;
+    g->dx = g->dy = 0;
     g->drawing = true;
     g->clip_count = g->count = g->run_count = 0;
     g->texture = g->white;
@@ -176,11 +178,11 @@ void gfx_submit(Gfx *g, const Vertex *v, int n)
 void gfx_flush(Gfx *g)
 {
     if (!g->count) return;
-    gfx_use(g, &g->batch);
     g->gl.BufferData(GL_ARRAY_BUFFER,(ptrdiff_t)g->count*sizeof(Vertex),g->vertices,GL_STREAM_DRAW);
     for (int i = 0; i < g->run_count; i++) {
         const DrawRun *r = &g->runs[i];
         int end = i+1 == g->run_count ? g->count : g->runs[i+1].first;
+        gfx_use(g,r->flat ? &g->flat : &g->batch);
         bind(g,r->texture);
         g->gl.DrawArrays(GL_TRIANGLES,r->first,end-r->first);
     }
@@ -209,6 +211,19 @@ static void scissor(Gfx *g)
     g->gl.Scissor(x0, g->height-y1, x1-x0, y1-y0);
 }
 
+void gfx_transform(Gfx *g, float scale, float dx, float dy)
+{
+    bool ok = isfinite(scale) && scale > 0 && isfinite(dx) && isfinite(dy);
+    g->scale = ok ? scale : 1;
+    g->dx = ok ? dx : 0;
+    g->dy = ok ? dy : 0;
+}
+
+Rect gfx_place(const Gfx *g, Rect r)
+{
+    return (Rect){r.x*g->scale+g->dx,r.y*g->scale+g->dy,r.w*g->scale,r.h*g->scale};
+}
+
 void gfx_clip(Gfx *g, Rect r)
 {
     if (!g->drawing) return;
@@ -219,6 +234,7 @@ void gfx_clip(Gfx *g, Rect r)
     }
     Rect p = g->clip_count ? g->clips[g->clip_count-1] : (Rect){0,0,g->width,g->height};
     if (!isfinite(r.x) || !isfinite(r.y) || !isfinite(r.w) || !isfinite(r.h)) r = (Rect){0};
+    r = gfx_place(g,r);
     float x0 = CLAMP(r.x,p.x,p.x+p.w), y0 = CLAMP(r.y,p.y,p.y+p.h);
     float x1 = CLAMP(r.x+r.w,x0,p.x+p.w), y1 = CLAMP(r.y+r.h,y0,p.y+p.h);
     g->clips[g->clip_count++] = (Rect){x0,y0,x1-x0,y1-y0};
@@ -269,12 +285,12 @@ void gfx_vertices(Vertex out[6], Rect r, float rad, float extra, Color a, Color 
     }
 }
 
-static Vertex *reserve(Gfx *g, int n, GLuint tex)
+static Vertex *reserve(Gfx *g, int n, GLuint tex, bool flat)
 {
     if (g->count+n > GFX_BATCH_VERTICES || g->run_count == GFX_BATCH_RUNS) gfx_flush(g);
-    if (!g->run_count || (tex && tex != g->texture)) {
+    if (!g->run_count || (tex && tex != g->texture) || flat != g->runs[g->run_count-1].flat) {
         if (tex) g->texture = tex;
-        g->runs[g->run_count++] = (DrawRun){g->texture,g->count};
+        g->runs[g->run_count++] = (DrawRun){g->texture,g->count,flat};
     }
     Vertex *v = g->vertices+g->count;
     g->count += n;
@@ -287,7 +303,14 @@ void gfx_quad(Gfx *g, Rect r, float rad, float extra, Color a, Color b,
     if (!g->drawing || !(r.w > 0 && r.h > 0 && opacity > 0)) return;
     float alpha = g->alpha * opacity;
     if (!(alpha > 0) || (!((a|b)&255))) return;
-    gfx_vertices(reserve(g,6,tex),r,rad,extra,a,b,mode,uv,alpha);
+    r = gfx_place(g,r);
+    if (r.x >= g->width || r.y >= g->height || r.x+r.w <= 0 || r.y+r.h <= 0) {
+        if (mode != DRAW_SHADOW) return;
+    }
+    bool flat = mode == DRAW_SOLID || mode == DRAW_GLYPH || (mode == DRAW_IMAGE && rad <= 0);
+    // Small ones go along with their neighbours: changing the shader costs more than they do.
+    if (flat && g->run_count && !g->runs[g->run_count-1].flat && (!tex || tex == g->texture) && r.w*r.h < 4096) flat = false;
+    gfx_vertices(reserve(g,6,tex,flat),r,rad*g->scale,extra*g->scale,a,b,mode,uv,alpha);
 }
 
 void gfx_rect(Gfx *g, Rect r, float radius, Color c)
@@ -314,13 +337,13 @@ void gfx_shadow(Gfx *g, Rect r, float radius, float blur, Color c)
 static void polygon(Gfx *g, const float *xy, int n, Color c)
 {
     if (!g->drawing || !g->alpha || !(c&255)) return;
-    Vertex *v = reserve(g,n,0);
+    Vertex *v = reserve(g,n,0,true);
     Vertex common = {0};
     color(common.top,c,g->alpha);
     for (int i = 0; i < n; i++) {
         v[i] = common;
-        v[i].xy[0] = xy[2*i];
-        v[i].xy[1] = xy[2*i+1];
+        v[i].xy[0] = xy[2*i]*g->scale+g->dx;
+        v[i].xy[1] = xy[2*i+1]*g->scale+g->dy;
     }
 }
 

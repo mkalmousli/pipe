@@ -25,6 +25,7 @@ void gfx_video(Gfx *g, Rect r, float radius, const PipeTexture *t)
     g->gl.Uniform1i(p->transfer,transfer <= 2 ? (int)transfer : 0);
     g->gl.Uniform1f(p->alpha,g->alpha);
     Vertex v[6];
-    gfx_vertices(v,r,radius,0,0,0,DRAW_IMAGE,t->uv,1);
+    r = gfx_place(g,r);
+    gfx_vertices(v,r,radius*g->scale,0,0,0,DRAW_IMAGE,t->uv,1);
     gfx_submit(g,v,6);
 }

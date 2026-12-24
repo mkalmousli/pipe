@@ -9,6 +9,7 @@ frame, it is drawn again between them. Nothing moving means no frame: `ui_need(u
 |---|---|
 | ui.c, input.c, keys.c, nav.c | frame, pointer and touch, keys, stack of pages |
 | focus.c, scroll.c, anim.c | arithmetic only: spatial focus, scroll physics, small motions |
+| motion.c, gesture.c | springs, how pages are put together while they move, what fingers mean |
 | draw.c, icons.c, widgets.c, cards.c, menu.c, shell.c, field.c, format.c | what screens are made of |
 | screen_*.c, feed.c | home (feed mixed on the device), search, lists and library, settings, video page |
 | watch.c, watch_act.c, player_view.c, player_controls.c, captions*.c | the open video |
@@ -26,6 +27,30 @@ Rules
 - Everything must be reachable with four arrows, OK and Back.
 - A new text goes into strings.h and every lang_*.c; test_ui_logic fails if a longer one is missing. A new language is
   one file, one line in strings.c, its plural rule and its letters in tv_keyboard.c.
+
+## Fingers
+
+On a touch screen everything that moves is a spring (motion.c): a finger sets its value, letting go hands over the speed, and
+a new touch may take hold at any moment. gesture.c decides what a movement means from where it began:
+
+| Where | Movement | What happens |
+|---|---|---|
+| picture of the video | down / up | becomes the small player / fills the screen |
+| | sideways | seeks, the width of the screen is 90 s |
+| | held | double speed until let go |
+| | tapped twice at a side | 10 s back or on |
+| whole screen | down, or up and down on the right | leaves it, volume |
+| | two fingers | fills the screen or shows everything |
+| small player | up / sideways | opens it / ends it |
+| a tab | sideways | the tab beside it |
+| a pushed page | to the right | back |
+| home, at the top | down | new videos |
+| a card, held | | its menu; that goes away downwards |
+
+- The system's back gesture (Android 14 on) moves the same springs: PIPE_EV_BACK_MOVE.
+- Two pages are drawn only while they move, and what one covers of the other is clipped away. At rest nothing is drawn at all.
+- Plain rectangles, text and square pictures use a shader without branches (`PROGRAM_FLAT`); do not paint what a picture will cover.
+- Taking hold of a new thing: a `Spring` and a `Grip` in ui.h, a line in each switch of gesture.c, and a case in tests/test_touch.c.
 
 ## A remote
 

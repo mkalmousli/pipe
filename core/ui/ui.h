@@ -91,6 +91,8 @@ typedef struct Watch {
     int flash;                     // seconds jumped, 0 none
     float tap_x;
     Rect rect;                     // where the page put it last
+    bool boost;                    // double speed while a finger rests on the picture
+    bool fill;                     // whole screen: cut the edges off instead of black bars
     bool awake;                    // the screen saver is held off
 } Watch;
 
@@ -102,6 +104,7 @@ enum { GROUP_RAIL = 1, GROUP_HEADER, GROUP_CONTROLS, GROUP_PAGE = 16, GROUP_KEYS
 typedef struct Hit { u64 id; Rect r, clip; u32 flags; int group, layer, area; } Hit;
 typedef struct Area { Scroll *s; Rect view; bool horizontal; int parent, layer; } Area;
 typedef struct Anim { u64 id; float value, target; u32 used; } Anim;
+enum { PULL_FAR = 72 };             // units the first page is pulled down to look for new videos
 enum { MAX_HITS = 1024, MAX_AREAS = 24, MAX_ANIMS = 256, MAX_PICTURES = 48 };
 
 typedef struct Field {             // the search box
@@ -130,7 +133,7 @@ typedef struct Input {
     u64 down_at, press;
     Scroll *drag;                  // what the finger scrolls or stopped; checked against areas before use
     bool drag_x;
-    float speed;                   // of the finger, pixels per second along the area
+    float vx, vy;                  // of the finger, pixels per second
     u64 move_at;
     u64 clicked, menu;             // delivered to the element when it is drawn
     float click_x, click_y;
@@ -141,6 +144,35 @@ typedef struct Input {
     int adjust_dir;
     int repeats;                   // of the arrow that is held
 } Input;
+
+// What a finger pushes, and what carries on by itself when it lets go. Only on touch screens. See motion.c.
+typedef struct Spring { float x, v, to; } Spring;
+typedef enum { GRIP_NONE, GRIP_SLIDE, GRIP_TAB, GRIP_FOLD, GRIP_SIDE, GRIP_SHEET, GRIP_SEEK, GRIP_PULL, GRIP_VOLUME } Grip;
+typedef struct Motion {
+    Spring slide;                  // the top page or `leaving`: 0 in its place, 1 beside the window
+    Spring tab;                    // the content of a tab, in widths of the window
+    Spring fold;                   // the open video: 0 its page, 1 the small player
+    Spring side;                   // the small player, in widths
+    Spring sheet;                  // a menu: 0 up, 1 below the edge
+    Spring pull;                   // the picture, in heights of the window; negative: up
+    Page *leaving;                 // not in the stack any more, but still to be seen; owned
+    Rect hero;                     // the card's picture the video grows out of
+    u32 hero_tick;                 // when it was tapped
+    bool from_card;                // `hero` is where fold 1 is
+    Grip grip;
+    float x0, y0, base;            // finger and value when it took hold
+    bool armed;                    // letting go now does it
+    bool back;                     // the system's back gesture holds things
+    bool inert;                    // what is drawn now cannot be hit
+    bool flying;                   // the picture is drawn by motion.c, not by its page
+    bool closing;                  // the menu is on its way down
+    bool refreshing;               // the viewer pulled the first page down
+    u32 waited;                    // last tick that showed placeholders for cards
+    u64 born;                      // when cards took their place
+    i64 second_us;                 // where seeking began
+    float pinch;                   // distance of two fingers at the start, 0: one finger
+    float px, py;                  // the second finger
+} Motion;
 
 typedef enum { NAV_NONE, NAV_BACK, NAV_TAB, NAV_PUSH } NavOp;
 struct Ui {
@@ -184,7 +216,8 @@ struct Ui {
     bool reveal;                   // scroll the focus into view when it is drawn
     Rect ring, ring_from;          // drawn position of the focus frame
     float ring_t;
-    Page *pages[MAX_PAGES];
+    Motion mo;
+    Page *pages[MAX_PAGES + 1];    // one more while a leaving page is drawn
     int n_pages;
     NavOp nav;                     // done after drawing
     PageKind nav_tab;
@@ -228,6 +261,25 @@ float area_begin(Ui *ui, Scroll *s, Rect view, bool horizontal);  // returns the
 void area_end(Ui *ui, float content);
 void focus_set(Ui *ui, u64 id);
 int focus_group(const Ui *ui);                 // 0: nothing has the focus
+
+// motion.c
+bool spring_step(Spring *s, float dt, float speed);   // true while it moves
+void motion_step(Ui *ui);                      // once per drawing, before it
+void motion_nav(Ui *ui, NavOp op, PageKind before, Page *gone);  // after the stack changed; takes `gone`
+void motion_free(Ui *ui);
+bool motion_rests(const Ui *ui);
+void stage_draw(Ui *ui);                       // pages, video and what surrounds them on a touch screen
+float rise(Ui *ui, int i);                     // card i of a list that just arrived: 0 to 1
+
+// gesture.c
+bool gesture_begin(Ui *ui, float dx, float dy);       // the finger went this way: does that mean something here?
+void gesture_move(Ui *ui, float x, float y);
+void gesture_end(Ui *ui, bool cancelled);
+void gesture_hold(Ui *ui);                     // every frame: a finger that rests
+void gesture_second(Ui *ui, const PipeEvent *e);
+void gesture_back(Ui *ui, const PipeEvent *e);
+void buzz(Ui *ui, int kind);                   // PIPE_HAPTIC_*
+int tab_beside(const Ui *ui, int step);        // the tab a swipe leads to, -1: none
 
 // keys.c
 bool key_down(Ui *ui, const PipeEvent *e);
@@ -276,7 +328,7 @@ float draw_line(Ui *ui, FontId f, float size, float x, float y, float w, Color c
 float draw_box(Ui *ui, FontId f, float size, Rect r, Color c, Str s, int lines, bool draw);  // returns the height
 float text_w(Ui *ui, FontId f, float size, Str s);
 float text_h(Ui *ui, FontId f, float size);
-void draw_picture(Ui *ui, Rect r, float radius, Str url, bool cover);
+void draw_picture(Ui *ui, Rect r, float radius, Str url, Color back);   // back: until it is there
 
 // icons.c
 typedef enum { IC_HOME, IC_SEARCH, IC_LIBRARY, IC_SETTINGS, IC_PLAY, IC_PAUSE, IC_NEXT, IC_VOLUME, IC_MUTED, IC_CAPTIONS,
@@ -374,6 +426,9 @@ void caption_load_start(Ui *ui, const Track *t);
 void watch_page(Ui *ui, Page *p);
 void player_draw(Ui *ui, Rect r);              // where the page puts it
 void player_mini(Ui *ui);
+void player_picture(Ui *ui, Rect r, float radius);
+void mini_info(Ui *ui, Rect all, Rect pic, float alpha);   // title and buttons of the small player
+Rect mini_bar(const Ui *ui);                   // all of it
 Rect mini_rect(const Ui *ui);
 bool controls_up(const Ui *ui);
 void captions_draw(Ui *ui, Rect r, float bottom);
@@ -389,6 +444,11 @@ void library_page(Ui *ui, Page *p);
 void settings_page(Ui *ui, Page *p);
 void shell_layout(Ui *ui);
 void shell_draw(Ui *ui);                       // rail, header, bar, toast
+void shell_top(Ui *ui);                        // only the header
+void shell_tabs(Ui *ui);                       // only rail or bar
+void shell_over(Ui *ui);                       // menu and toast
+float rail_w(const Ui *ui);
+extern void (*const page_draw[PG_KINDS])(Ui *, Page *);
 
 // tv_keyboard.c
 float tv_keyboard(Ui *ui, float x, float y, Str offer);  // offer: taken when OK is held. Returns the width

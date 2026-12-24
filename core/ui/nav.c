@@ -77,15 +77,18 @@ void nav_back(Ui *ui, bool hardware)
     }
 }
 
-static void forget(Ui *ui, int i)
+static Page *take_out(Ui *ui, int i)
 {
     Page *p = ui->pages[i];
     if (p->ticket && ui->x)
         extract_cancel(ui->x, p->ticket);
-    page_free(p);
+    p->ticket = 0;
     ui->n_pages--;
     memmove(ui->pages + i, ui->pages + i + 1, (size_t)(ui->n_pages - i) * sizeof *ui->pages);
+    return p;
 }
+
+static void forget(Ui *ui, int i) { page_free(take_out(ui, i)); }
 
 static void push(Ui *ui, Page *p)
 {
@@ -131,9 +134,11 @@ void nav_apply(Ui *ui)
         watch_remember(ui);   // so the library already shows it
     ui->nav = NAV_NONE;
     ui->nav_page = NULL;
-    if (op == NAV_BACK && ui->n_pages > 1)
-        forget(ui, ui->n_pages - 1);
-    else if (op == NAV_TAB)
+    Page *gone = NULL;   // still seen while it leaves
+    if (ui->n_pages > 1 && (op == NAV_BACK || (op == NAV_TAB && before->kind == PG_WATCH && ui->nav_tab != PG_SEARCH)))
+        gone = take_out(ui, ui->n_pages - 1);
+    PageKind was = before->kind;
+    if (op == NAV_TAB)
         switch_tab(ui, ui->nav_tab);
     else if (op == NAV_PUSH && next)
         push(ui, next);
@@ -155,7 +160,11 @@ void nav_apply(Ui *ui)
         ui->reveal = ui->tv || ui->in.keys;
         ui->ring = (Rect){0};
         ui->ring_t = 0;
-        anim_set(ui, ID("page"), 1);
+        if (touch_ui(ui))
+            motion_nav(ui, op, was, gone);
+        else
+            anim_set(ui, ID("page"), 1), page_free(gone);
+        gone = NULL;
         ui->menu_close = ui->menu.kind != MENU_NONE;
         ui->hot = 0;
         ui->in.press = 0;
@@ -166,6 +175,7 @@ void nav_apply(Ui *ui)
         ui->typed_at = 0;
         ui->in.ok = 0;
     }
+    page_free(gone);
     if (stay)
         ui->focus = stay;
     // What was registered points into pages that may be gone.

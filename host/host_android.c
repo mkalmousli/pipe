@@ -11,6 +11,7 @@
 #include <android/log.h>
 #include <dlfcn.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #ifndef PIPE_HOST_BUILD
@@ -155,6 +156,7 @@ static void on_log(PipeHost *h, int level, const char *line) { (void)h, droid_lo
 static void on_quit(PipeHost *h) { (void)h, atomic_store(&droid.quit, true), droid_wake(); }
 static int is_fullscreen(PipeHost *h) { return render_of(h)->fullscreen; }
 static void set_title(PipeHost *h, const char *s) { (void)h, java_text("title", s); }
+static void haptic(PipeHost *h, int kind) { (void)h, java_flag("buzz", kind == PIPE_HAPTIC_FIRM); }
 static void set_clipboard(PipeHost *h, const char *s) { (void)h, java_text("copy", s); }
 
 // "de" out of the system's settings, without a detour through Java.
@@ -395,7 +397,7 @@ static void run(Render *r)
                       .set_fullscreen = set_fullscreen, .is_fullscreen = is_fullscreen, .text_input = text_input,
                       .set_clipboard = set_clipboard, .get_clipboard = get_clipboard, .open_url = open_url,
                       .keep_awake = keep_awake, .quit = on_quit,
-                      .native = {droid.vm, droid.activity, NULL, droid.assets}, .language = system_language(language)};
+                      .native = {droid.vm, droid.activity, NULL, droid.assets}, .language = system_language(language), .haptic = haptic};
         r->core = hostcore_init(&h, &(HostCoreOptions){.bundled_core = core.p}, err, sizeof err);
     }
     if (r->core) {
@@ -415,6 +417,7 @@ void *droid_main(void *unused)
     (void)unused;
     Render r = {.surface = EGL_NO_SURFACE, .nothing = EGL_NO_SURFACE, .context = EGL_NO_CONTEXT, .due = 0};
     java_attach();
+    setpriority(PRIO_PROCESS, 0, -8);        // what Android gives to threads that draw
     ALooper *looper = ALooper_prepare(0);
     ALooper_acquire(looper);
     pthread_mutex_lock(&droid.lock);

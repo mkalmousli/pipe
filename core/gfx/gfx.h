@@ -17,6 +17,8 @@ void gfx_begin(Gfx *g, int width, int height, Color clear);
 void gfx_end(Gfx *g);
 void gfx_clip(Gfx *g, Rect r);                    // nests, intersects
 void gfx_unclip(Gfx *g);
+// Everything drawn or clipped from now on is scaled, then moved. gfx_begin resets it to 1, 0, 0.
+void gfx_transform(Gfx *g, float scale, float dx, float dy);
 void gfx_alpha(Gfx *g, float a);                  // multiplies everything until changed; 1 at begin
 
 void gfx_rect(Gfx *g, Rect r, float radius, Color c);
@@ -38,7 +40,8 @@ float gfx_text_box(Gfx *g, FontId f, float px, Rect r, Color c, Str s, int max_l
 // budgeted per frame. Memory use is bounded, least recently drawn go first. PNG, JPEG, WebP.
 typedef struct Http Http;
 void gfx_images_start(Gfx *g, Http *http);
-bool gfx_image(Gfx *g, Rect r, float radius, Str url, bool cover);  // false: not there yet, nothing drawn
+// back is seen until the picture has faded in, and is not drawn afterwards. false: the picture is not there yet.
+bool gfx_image(Gfx *g, Rect r, float radius, Str url, bool cover, Color back);
 bool gfx_fonts_ready(Gfx *g, Str text, size_t *at);   // for prepare(): finds fonts for all of text; *at is its progress, first 0
 bool gfx_images_ready(Gfx *g, const Str *urls, int n);              // for prepare(): starts loading them too
 void gfx_images_shutdown(Gfx *g);

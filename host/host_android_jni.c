@@ -8,7 +8,7 @@
 
 // Main.java and Screen.java repeat these numbers.
 _Static_assert(PIPE_KEY_BACK == 264 && PIPE_KEY_PLAY_PAUSE == 266 && PIPE_KEY_FORWARD == 273 && PIPE_EV_POINTER_DOWN == 4 &&
-               PIPE_EV_WHEEL == 8 && PIPE_FORM_TOUCH == 1 && PIPE_FORM_TV == 2, "numbers in Java");
+               PIPE_EV_WHEEL == 8 && PIPE_FORM_TOUCH == 1 && PIPE_FORM_TV == 2 && PIPE_EV_BACK_MOVE == 14 && PIPE_EV_BACK_CANCEL == 15, "numbers in Java");
 
 static jclass main_class;            // app.pipe.Main, global reference
 static _Thread_local JNIEnv *render_env;
@@ -240,6 +240,12 @@ static void nPointer(JNIEnv *e, jclass c, jint type, jint pointer, jint button, 
     push((PipeEvent){.type = (u32)type, .pointer = pointer, .button = button, .touch = touch, .x = x, .y = y, .dx = dx, .dy = dy});
 }
 
+static void nBack(JNIEnv *e, jclass c, jint type, jfloat progress)
+{
+    (void)e, (void)c;
+    if (type == PIPE_EV_BACK_MOVE || type == PIPE_EV_BACK_CANCEL) push((PipeEvent){.type = (u32)type, .x = progress});
+}
+
 // The keyboard changed its line from `old` to `now`.
 static void nType(JNIEnv *e, jclass c, jstring old, jstring now)
 {
@@ -276,6 +282,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *unused)
         {"nKey", "(ZIIIII)Z", (void *)nKey},
         {"nTap", "(I)V", (void *)nTap},
         {"nPointer", "(IIIZFFFF)V", (void *)nPointer},
+        {"nBack", "(IF)V", (void *)nBack},
         {"nType", "(Ljava/lang/String;Ljava/lang/String;)V", (void *)nType},
         {"nOpen", "(Ljava/lang/String;)V", (void *)nOpen},
     };

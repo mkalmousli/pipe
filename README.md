@@ -48,7 +48,7 @@ You install once; app and extractor updates then arrive by themselves.
 | System | State |
 |---|---|
 | Linux (X11, or Wayland through XWayland) | works |
-| Android and Android TV | in progress |
+| Android and Android TV | early releases: `pipe-android.apk`, updates itself while it runs |
 | Windows | code is there, not built or tested as a whole yet |
 | macOS | code is there, never built yet |
 
