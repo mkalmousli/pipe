@@ -82,3 +82,37 @@ u64 focus_move(const FocusItem *items, int n, u64 from, Dir dir)
         return 0;
     return best->group == current->group ? best->id : entry_of(items, n, best);
 }
+
+u64 focus_ring(const FocusItem *items, int n, u64 from, Dir dir)
+{
+    const FocusItem *current = NULL, *near = NULL, *far = NULL;
+    for (int i = 0; i < n && !current; i++)
+        if (items[i].id == from)
+            current = &items[i];
+    if (!current)
+        return 0;
+    static const Dir opposite[] = {DIR_DOWN, DIR_UP, DIR_RIGHT, DIR_LEFT};
+    bool level = dir == DIR_LEFT || dir == DIR_RIGHT;
+    Span line = across(current->r, dir);
+    float lowest = FLT_MAX, highest = -1;
+    for (int i = 0; i < n; i++) {
+        const FocusItem *it = &items[i];
+        if (it == current || it->group != current->group)
+            continue;
+        float c = cost(current, it, dir), back = cost(current, it, opposite[dir]);
+        if (c < lowest) {
+            lowest = c;
+            near = it;
+        }
+        // The other end of this line or column: as far back as possible, then as straight as possible.
+        Span s = across(it->r, dir), a = along(it->r, dir), b = along(current->r, dir);
+        if (back == FLT_MAX || (level && gap(line, s) > 0))
+            continue;
+        float away = fabsf(a.a - b.a) * 100 - gap(line, s) * 10 - fabsf((s.a + s.b) - (line.a + line.b));
+        if (away > highest) {
+            highest = away;
+            far = it;
+        }
+    }
+    return near ? near->id : far ? far->id : 0;
+}

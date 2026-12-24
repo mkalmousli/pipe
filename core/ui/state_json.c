@@ -67,6 +67,7 @@ static void page_json(Buf *b, const Page *p)
     put_id(b, "focus", p->focus);
     put_bool(b, "more", p->more || p->items.n > SAVED_ITEMS);
     put_bool(b, "asked", p->asked);
+    put_bool(b, "live", p->live);
     buf_str(b, ",\"scroll\":");
     scroll_json(b, &p->scroll);
     buf_str(b, ",\"rows\":[");
@@ -97,6 +98,7 @@ static Page *page_parse(Arena *a, const J *o)
         p->focus = hex(json_str(o, "focus"));
         p->more = json_bool(o, "more", false);
         p->asked = json_bool(o, "asked", false);
+        p->live = json_bool(o, "live", false);
         scroll_parse(&p->scroll, json_get(o, "scroll"));
         for (int k = 0; k < PAGE_ROWS; k++)
             scroll_parse(&p->rows[k], json_at(json_get(o, "rows"), k));
@@ -260,6 +262,8 @@ void state_json(Buf *b, Ui *ui)
     buf_str(b, "]");
     put_id(b, "focus", ui->focus);
     put_id(b, "hot", ui->hot);
+    put_id(b, "key", ui->key_last);
+    buf_fmt(b, ",\"layer\":%d", ui->key_layer);
     put_bool(b, "keys", in->keys);
     buf_fmt(b, ",\"pointer\":[%lld,%lld]", fix(in->x), fix(in->y));
     put_bool(b, "touch", in->touch);
@@ -333,6 +337,8 @@ void state_adopt(Ui *ui, Str json)
     }
     ui->focus = hex(json_str(o, "focus"));
     ui->hot = hex(json_str(o, "hot"));
+    ui->key_last = hex(json_str(o, "key"));
+    ui->key_layer = (int)CLAMP(json_int(o, "layer", 0), 0, 2);
     ui->in.keys = json_bool(o, "keys", false);
     ui->in.touch = json_bool(o, "touch", false);
     const J *at = json_get(o, "pointer");

@@ -7,6 +7,7 @@
 #include <EGL/eglext.h>
 #include <android/asset_manager.h>
 #include <android/choreographer.h>
+#include <android/configuration.h>
 #include <android/log.h>
 #include <dlfcn.h>
 #include <stdlib.h>
@@ -155,6 +156,17 @@ static void on_quit(PipeHost *h) { (void)h, atomic_store(&droid.quit, true), dro
 static int is_fullscreen(PipeHost *h) { return render_of(h)->fullscreen; }
 static void set_title(PipeHost *h, const char *s) { (void)h, java_text("title", s); }
 static void set_clipboard(PipeHost *h, const char *s) { (void)h, java_text("copy", s); }
+
+// "de" out of the system's settings, without a detour through Java.
+static const char *system_language(char out[3])
+{
+    AConfiguration *c = AConfiguration_new();
+    AConfiguration_fromAssetManager(c, droid.assets);
+    AConfiguration_getLanguage(c, out);
+    AConfiguration_delete(c);
+    out[2] = 0;
+    return out;
+}
 
 static void *gl_proc(PipeHost *h, const char *name)
 {
@@ -375,6 +387,7 @@ static void run(Render *r)
     r->clock = AChoreographer_getInstance();
     Buf core = {0};
     buf_fmt(&core, "%s/libpipecore.so", droid.libs);
+    char language[3] = "";
     if (r->clock && eglInitialize(r->display, NULL, NULL) && context_make(r)) {
         PipeHost h = {.self = r, .platform = PLATFORM, .data_dir = droid.data, .cache_dir = droid.cache,
                       .runtime_dir = droid.runtime, .exec_dir = droid.libs, .host_build = PIPE_HOST_BUILD, .gles = 1,
@@ -382,7 +395,7 @@ static void run(Render *r)
                       .set_fullscreen = set_fullscreen, .is_fullscreen = is_fullscreen, .text_input = text_input,
                       .set_clipboard = set_clipboard, .get_clipboard = get_clipboard, .open_url = open_url,
                       .keep_awake = keep_awake, .quit = on_quit,
-                      .native = {droid.vm, droid.activity, NULL, droid.assets}};
+                      .native = {droid.vm, droid.activity, NULL, droid.assets}, .language = system_language(language)};
         r->core = hostcore_init(&h, &(HostCoreOptions){.bundled_core = core.p}, err, sizeof err);
     }
     if (r->core) {

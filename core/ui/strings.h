@@ -1,6 +1,8 @@
-// Every English text of the program in one table. A language is one more column in strings.c.
+// Every English text of the program in one table. The other languages are in lang_*.c; what one of them lacks
+// is shown in English.
 #ifndef UI_STRINGS_H
 #define UI_STRINGS_H
+#include "../base/base.h"
 
 #define UI_STRINGS(X) \
     X(T_APP, "pipe") \
@@ -8,13 +10,13 @@
     X(T_SEARCH_HINT, "Search, or paste a link") \
     X(T_WELCOME, "What are you in the mood for?") \
     X(T_WELCOME_TEXT, "Search for anything, paste a link, or pick a few topics to fill this page. No account needed.") \
-    X(T_CONTINUE, "Continue watching") X(T_FOR_YOU, "For you") X(T_ALL, "All") \
+    X(T_CONTINUE, "Continue watching") X(T_FOR_YOU, "For you") \
     X(T_SUBSCRIPTIONS, "Subscriptions") X(T_HISTORY, "History") X(T_SAVED, "Saved") \
-    X(T_RECENT_SEARCHES, "Recent searches") X(T_OPEN_LINK, "Open this link") X(T_SEARCH_FOR, "Search for") \
+    X(T_RECENT_SEARCHES, "Recent searches") X(T_OPEN_LINK, "Open this link") X(T_SEARCH_FOR, "Search for “{}”") \
     X(T_NO_RESULTS, "Nothing found") X(T_NO_RESULTS_TEXT, "Try fewer or different words.") \
     X(T_SEARCH_START, "Search every video") \
     X(T_SEARCH_START_TEXT, "Titles, channels, topics. A link from any site works too.") \
-    X(T_RETRY, "Try again") X(T_REFRESH, "Refresh") \
+    X(T_RETRY, "Try again") \
     X(T_ERR_OFFLINE, "No connection") \
     X(T_ERR_OFFLINE_TEXT, "Check the network, then try again.") \
     X(T_ERR_UNAVAILABLE, "Not available") \
@@ -27,15 +29,14 @@
     X(T_ERR_NO_STREAM, "No playable version of this video was found.") \
     X(T_SUBSCRIBE, "Subscribe") X(T_SUBSCRIBED, "Subscribed") X(T_SAVE, "Save") \
     X(T_REMOVE_SAVED, "Remove from saved") X(T_REMOVE_HISTORY, "Remove from history") \
-    X(T_COPY_LINK, "Copy link") X(T_COPIED, "Link copied") X(T_SHARE, "Copy link") \
+    X(T_COPY_LINK, "Copy link") X(T_COPIED, "Link copied") \
     X(T_GO_CHANNEL, "Go to channel") X(T_OPEN_BROWSER, "Open in browser") \
     X(T_NOW_SAVED, "Saved to your library") X(T_NOW_UNSAVED, "Removed from saved") \
     X(T_NOW_SUBSCRIBED, "Subscribed. New videos appear on Home.") X(T_NOW_UNSUBSCRIBED, "Subscription removed") \
-    X(T_DESCRIPTION, "Description") X(T_SHOW_MORE, "Show more") X(T_SHOW_LESS, "Show less") \
+    X(T_SHOW_MORE, "Show more") X(T_SHOW_LESS, "Show less") \
     X(T_COMMENTS, "Comments") X(T_NO_COMMENTS, "No comments to show") X(T_MORE_COMMENTS, "More comments") \
     X(T_RELATED, "More like this") X(T_UP_NEXT, "Up next") X(T_PLAY_NOW, "Play now") X(T_CANCEL, "Cancel") \
-    X(T_REPLAY, "Watch again") \
-    X(T_LIVE, "LIVE") X(T_LIST, "PLAYLIST") X(T_WATCHING, "watching") X(T_VIEWS, "views") X(T_VIEW, "view") \
+    X(T_LIVE, "LIVE") X(T_LIST, "PLAYLIST") \
     X(T_QUALITY, "Quality") X(T_SPEED, "Speed") X(T_CAPTIONS, "Captions") X(T_AUTO, "Automatic") X(T_OFF, "Off") \
     X(T_NORMAL, "Normal") X(T_AUTO_CAPTION, "automatic") X(T_PLAYBACK, "Playback") X(T_NO_CAPTIONS, "No captions") \
     X(T_CAPTIONS_FAILED, "The captions could not be loaded") \
@@ -45,12 +46,11 @@
     X(T_SAVER, "Save data") X(T_SAVER_TEXT, "Plays at 480p or lower.") \
     X(T_AUTOPLAY, "Autoplay") X(T_AUTOPLAY_TEXT, "Plays the next video when one ends.") \
     X(T_CAPTIONS_TEXT, "Shows captions whenever a video has them.") \
-    X(T_TOPICS, "Topics on Home") X(T_TOPICS_TEXT, "Pick what the page is made of.") \
     X(T_PRIVACY, "Privacy") X(T_CLEAR_HISTORY, "Clear history") \
     X(T_CLEAR_HISTORY_TEXT, "Everything you watched and searched, kept only on this device.") \
     X(T_CLEAR, "Clear") X(T_CLEAR_SURE, "Really clear") X(T_CLEARED, "History cleared") \
     X(T_ABOUT, "About") X(T_VERSION, "pipe") X(T_EXTRACTOR, "yt-dlp") X(T_LAST_CHECK, "Last check") \
-    X(T_CHECK_NOW, "Check now") X(T_CHECKING, "Checking") X(T_UP_TO_DATE, "Up to date") \
+    X(T_CHECK_NOW, "Check now") X(T_CHECKING, "Checking") \
     X(T_UPDATES_TEXT, "Updates install themselves, even while a video plays.") \
     X(T_NEVER, "never") X(T_STARTING, "starting") X(T_UPDATE_DOWNLOADING, "Downloading") \
     X(T_UPDATE_READY, "Switching over") X(T_UPDATES_OFF, "Updates are off in this build") \
@@ -58,10 +58,21 @@
     X(T_NO_SAVED, "Nothing saved yet") X(T_NO_SAVED_TEXT, "Save a video to find it here again.") \
     X(T_NO_SUBS, "No subscriptions yet") X(T_NO_SUBS_TEXT, "Subscribe to a channel and its videos appear on Home.") \
     X(T_EMPTY_LIST, "This list is empty") X(T_EMPTY_FEED, "Nothing to show right now") \
-    X(T_EMPTY_FEED_TEXT, "Pick other topics in Settings, or search.") \
-    X(T_KEY_SPACE, "Space") X(T_KEY_DELETE, "Delete") X(T_KEY_CLEAR, "Clear") X(T_KEY_SYSTEM, "Keyboard") \
-    X(T_NOW, "just now") X(T_MINUTE, "minute") X(T_HOUR, "hour") X(T_DAY, "day") X(T_WEEK, "week") X(T_MONTH, "month") \
-    X(T_YEAR, "year") X(T_AGO, "ago") X(T_VOLUME, "Volume") X(T_MUTED, "Muted") X(T_BACK, "Back") X(T_CLOSE, "Close")
+    X(T_EMPTY_FEED_TEXT, "Pick other topics above, or search.") \
+    X(T_KEY_SPACE, "Space") X(T_KEY_HINT, "Hold OK to take the suggestion. Back leaves the keyboard.") \
+    X(T_LANGUAGE, "Language") X(T_LANGUAGE_TEXT, "For all texts and for what Home looks for.") \
+    X(T_LANGUAGE_AUTO, "Same as the device") \
+    X(T_KEYBOARD, "Second keyboard") X(T_KEYBOARD_TEXT, "One key of the TV keyboard switches between two alphabets.") \
+    X(T_NOW, "just now") \
+    X(T_VOLUME, "Volume") \
+    X(T_MINUTES_AGO, "{} minute ago|{} minutes ago") X(T_HOURS_AGO, "{} hour ago|{} hours ago") \
+    X(T_DAYS_AGO, "{} day ago|{} days ago") X(T_WEEKS_AGO, "{} week ago|{} weeks ago") \
+    X(T_MONTHS_AGO, "{} month ago|{} months ago") X(T_YEARS_AGO, "{} year ago|{} years ago") \
+    X(T_N_VIEWS, "{} view|{} views") X(T_N_WATCHING, "{} watching") \
+    X(T_THOUSAND, "K") X(T_MILLION, "M") X(T_BILLION, "B") X(T_DECIMAL, ".") \
+    X(T_TOPIC_NAMES, "Music|Science|Technology|Nature|Cooking|History|Gaming|News|Sport|Making things|Travel|Comedy|Film|Space") \
+    X(T_TOPIC_QUERIES, "new music|science explained|technology review|nature documentary|cooking recipe|history documentary|" \
+      "gameplay|news today|sport highlights|workshop build|travel film|stand up comedy|short film|space exploration")
 
 typedef enum {
 #define X(id, text) id,
@@ -69,11 +80,23 @@ typedef enum {
 #undef X
     UI_STRING_COUNT
 } TextId;
-const char *ui_text(TextId id);
+
+// Languages. 0 is English. Forms of a text that depend on a number are separated by '|', "{}" is where the
+// number or word goes.
+enum { UI_LANGUAGES = 8 };
+const char *lang_code(int lang);                  // "de"
+const char *lang_name(int lang);                  // "Deutsch"
+int lang_find(const char *tag);                   // "de-AT", "de_DE.UTF-8" -> German; -1 if there is no such language
+int lang_plural(int lang, i64 n);                 // which form
+const char *text_in(int lang, TextId id);
+Str text_part(const char *s, int i);              // the i-th part between '|', or the last one there is
 
 // Topics: the key is stored and never changes, the name is shown, the query is what is searched.
 enum { UI_TOPICS = 14 };
-const char *ui_topic_key(int i);
-const char *ui_topic_name(int i);
-const char *ui_topic_query(int i);
+const char *topic_key(int i);
+Str topic_name(int lang, int i);
+Str topic_query(int lang, int i);
+
+typedef const char *const Texts[UI_STRING_COUNT];
+extern Texts texts_de, texts_es, texts_fr, texts_pt, texts_tr, texts_ru, texts_ar;
 #endif

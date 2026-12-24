@@ -14,4 +14,6 @@ typedef struct FocusItem {
 
 // Returns the id to go to, or 0 if there is nothing in that direction.
 u64 focus_move(const FocusItem *items, int n, u64 from, Dir dir);
+// The same inside the group of `from`, which is treated as a ring: beyond an edge follows the other side.
+u64 focus_ring(const FocusItem *items, int n, u64 from, Dir dir);
 #endif

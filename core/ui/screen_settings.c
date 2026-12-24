@@ -10,8 +10,41 @@ static void group(Ui *ui, Panel *p, TextId title)
     p->y += heading(ui, p->x, p->y, T(title)) + UX(10);
 }
 
+// One line for a remote: left and right change the value, OK goes on to the next one.
+static void stepper(Ui *ui, Panel *p, u64 id, TextId title, TextId text, const Str *names, int n, int now, int *picked)
+{
+    Rect r = {p->x, p->y, p->w, UX(72)};
+    gfx_rect(ui->g, r, UX(RADIUS_CARD), ui->t->surface);
+    p->y += r.h + UX(8);
+    u32 st = hit(ui, id, r, HIT_FOCUS | HIT_ADJUST);
+    float up = anim(ui, id, st & (HOT | HELD | FOCUSED) ? 1 : 0, 120), x = r.x + UX(20), cy = r.y + r.h / 2, vw = UX(210);
+    if (up > 0)
+        gfx_rect(ui->g, r, UX(RADIUS_CARD), with_alpha(ui->t->hover, 0.5f * up));
+    float bh = text_h(ui, FONT_BOLD, TS_BODY), y = r.y + (r.h - bh - text_h(ui, FONT_REGULAR, TS_SMALL) - UX(2)) / 2;
+    draw_line(ui, FONT_BOLD, TS_BODY, x, y, r.w - vw - UX(50), ui->t->text, T(title));
+    draw_line(ui, FONT_REGULAR, TS_SMALL, x, y + bh + UX(2), r.w - vw - UX(50), ui->t->text2, T(text));
+    Rect value = {r.x + r.w - vw - UX(16), r.y, vw, r.h};
+    float lw = fminf(text_w(ui, FONT_BOLD, TS_BODY, names[now]), vw - UX(56));
+    draw_line(ui, FONT_BOLD, TS_BODY, value.x + (vw - lw) / 2, cy - bh / 2, vw - UX(56), ui->t->accent_text, names[now]);
+    Color arrow = mix_color(ui->t->text3, ui->t->text, up);
+    draw_icon(ui, IC_RIGHT, value.x + vw - UX(12), cy, UX(18), now < n - 1 ? arrow : with_alpha(arrow, 0.25f));
+    draw_icon(ui, IC_LEFT, value.x + UX(12), cy, UX(18), now ? arrow : with_alpha(arrow, 0.25f));
+    if (ui->in.adjust == id) {
+        ui->in.adjust = 0;
+        int to = CLAMP(now + ui->in.adjust_dir, 0, n - 1);
+        if (to != now)
+            *picked = to;
+    } else if (st & CLICKED) {
+        *picked = (now + 1) % n;
+    }
+}
+
 static void choices(Ui *ui, Panel *p, u64 id, TextId title, TextId text, const Str *names, int n, int now, int *picked)
 {
+    if (ui->tv) {
+        stepper(ui, p, id, title, text, names, n, now, picked);
+        return;
+    }
     float x = p->x + UX(20), w = p->w - UX(40), right = x + w, top = p->y;
     float th = text_h(ui, FONT_BOLD, TS_BODY), sh = text_h(ui, FONT_REGULAR, TS_SMALL);
     float cx = x, lines = 1;
@@ -99,6 +132,40 @@ static void about(Ui *ui, Panel *p)
     ui_need(ui, busy ? UINT64_C(200000000) : UINT64_C(20000000000));   // ages grow
 }
 
+// The language of the texts and, on a TV, the second alphabet of the letters.
+static bool languages(Ui *ui, Panel *q)
+{
+    Settings *set = &ui->store.set;
+    Str names[UI_LANGUAGES + 2] = {T(T_LANGUAGE_AUTO)};
+    for (int i = 0; i < UI_LANGUAGES; i++)
+        names[i + 1] = str(lang_name(i));
+    int pick = -1;
+    group(ui, q, T_LANGUAGE);
+    choices(ui, q, ID("set-language"), T_LANGUAGE, T_LANGUAGE_TEXT, names, UI_LANGUAGES + 1, lang_find(set->language) + 1, &pick);
+    if (pick >= 0) {
+        scopy(set->language, sizeof set->language, pick ? lang_code(pick - 1) : "");
+        if (ui->store.topics)
+            feed_restart(ui);   // the topics are searched in this language
+    }
+    if (!ui->tv)
+        return pick >= 0;
+    int second = -1, n = 0, now = 0;
+    int codes[UI_LANGUAGES + 1] = {-1};
+    names[n++] = T(T_OFF);
+    for (int i = 0; i < UI_LANGUAGES; i++) {
+        if (i == ui->lang)
+            continue;
+        if (i == ui_second_language(ui))
+            now = n;
+        codes[n] = i;
+        names[n++] = str(lang_name(i));
+    }
+    choices(ui, q, ID("set-keyboard"), T_KEYBOARD, T_KEYBOARD_TEXT, names, n, now, &second);
+    if (second >= 0)
+        scopy(set->keyboard, sizeof set->keyboard, second ? lang_code(codes[second]) : "-");
+    return pick >= 0 || second >= 0;
+}
+
 void settings_page(Ui *ui, Page *p)
 {
     static const int heights[] = {0, 480, 720, 1080, 1440, 2160};
@@ -109,6 +176,7 @@ void settings_page(Ui *ui, Page *p)
     float w = fminf(v.w - 2 * ui->pad, UX(720));
     Panel q = {.x = v.x + (ui->wide && !ui->tv ? (v.w - w) / 2 : ui->pad), .y = top, .w = w};
     int pick = -1;
+    bool changed = languages(ui, &q);
     group(ui, &q, T_PLAYBACK);
     Str names[COUNT(heights)] = {T(T_AUTO)};
     int now = 0;
@@ -118,12 +186,13 @@ void settings_page(Ui *ui, Page *p)
             now = i;
     }
     choices(ui, &q, ID("set-quality"), T_QUALITY_LIMIT, T_QUALITY_LIMIT_TEXT, names, COUNT(heights), now, &pick);
-    bool changed = pick >= 0;
-    if (changed)
+    bool quality = pick >= 0;
+    if (quality)
         set->max_height = heights[pick];
     if (toggle(ui, &q, ID("set-saver"), T_SAVER, T_SAVER_TEXT, set->saver))
-        changed = true, set->saver = !set->saver;
-    if (changed && ui->w.video)
+        quality = true, set->saver = !set->saver;
+    changed |= quality;
+    if (quality && ui->w.video)
         watch_quality(ui, ui->w.max_height);
     if (toggle(ui, &q, ID("set-autoplay"), T_AUTOPLAY, T_AUTOPLAY_TEXT, set->autoplay))
         changed = true, set->autoplay = !set->autoplay;

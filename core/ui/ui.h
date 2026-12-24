@@ -14,6 +14,7 @@
 #include "theme.h"
 
 typedef struct Ui Ui;
+#define ui_text(id) text_in(ui->lang, id)
 #define T(id) str(ui_text(id))
 
 // ---- pages ----
@@ -27,6 +28,7 @@ typedef struct Page {
     Items items;
     u64 ticket;                    // running request, 0 none
     bool more, asked;
+    bool live;                     // SEARCH on a TV: asked for while typing, not a finished search yet
     XError error;
     char message[200];
     Scroll scroll, rows[PAGE_ROWS];
@@ -93,9 +95,10 @@ typedef struct Watch {
 } Watch;
 
 // ---- input and drawing ----
-enum { HIT_FOCUS = 1, HIT_GRAB = 2, HIT_LONG = 4, HIT_ENTRY = 8, HIT_BLOCK = 16, HIT_QUIET = 32, HIT_FIRST = 64, HIT_NO_RING = 128 };
+enum { HIT_FOCUS = 1, HIT_GRAB = 2, HIT_LONG = 4, HIT_ENTRY = 8, HIT_BLOCK = 16, HIT_QUIET = 32, HIT_FIRST = 64, HIT_NO_RING = 128,
+       HIT_ADJUST = 256 };         // left and right change its value: ui->in.adjust
 enum { HOT = 1, HELD = 2, FOCUSED = 4, CLICKED = 8, MENU = 16 };
-enum { GROUP_RAIL = 1, GROUP_HEADER, GROUP_CONTROLS, GROUP_PAGE = 16 };
+enum { GROUP_RAIL = 1, GROUP_HEADER, GROUP_CONTROLS, GROUP_PAGE = 16, GROUP_KEYS = 18, GROUP_SUGGEST };
 typedef struct Hit { u64 id; Rect r, clip; u32 flags; int group, layer, area; } Hit;
 typedef struct Area { Scroll *s; Rect view; bool horizontal; int parent, layer; } Area;
 typedef struct Anim { u64 id; float value, target; u32 used; } Anim;
@@ -133,6 +136,10 @@ typedef struct Input {
     float click_x, click_y;
     bool keys;                     // the last input was a key: show the focus
     bool swallow_slash;
+    u64 ok, ok_at;                 // OK is held on this element of a TV page: released early it is a click, else the menu
+    u64 adjust;                    // delivered like clicked, with the direction -1 or 1
+    int adjust_dir;
+    int repeats;                   // of the arrow that is held
 } Input;
 
 typedef enum { NAV_NONE, NAV_BACK, NAV_TAB, NAV_PUSH } NavOp;
@@ -151,6 +158,7 @@ struct Ui {
     float in_l, in_t, in_r, in_b;
     u32 form;
     bool tv, wide, immersive;
+    int lang;                      // of all texts, see strings.h
     u64 now;
     u64 next;                      // ns until the next frame is wanted
     bool first;                    // nothing was drawn yet: motion starts at its end
@@ -172,6 +180,7 @@ struct Ui {
 
     Input in;
     u64 focus, hot;                // hot: under the mouse
+    u64 focus_at;                  // since when
     bool reveal;                   // scroll the focus into view when it is drawn
     Rect ring, ring_from;          // drawn position of the focus frame
     float ring_t;
@@ -179,8 +188,14 @@ struct Ui {
     int n_pages;
     NavOp nav;                     // done after drawing
     PageKind nav_tab;
+    bool nav_stay;                 // the focus stays in the rail
     Page *nav_page;
     Field field;
+    // the letters of a TV
+    int key_layer;                 // 0 letters, 1 second alphabet, 2 digits
+    u64 key_last;                  // where the focus returns to
+    u64 typed_at;                  // 0: nothing to look up
+    bool to_results;               // the focus goes to the first result when it is there
     Menu menu;
     MenuKind menu_next;
     bool menu_close;
@@ -201,6 +216,7 @@ u64 ui_frame(Ui *ui, const PipeFrame *f);
 void ui_free(Ui *ui);
 void ui_need(Ui *ui, u64 ns);                  // wants a frame in ns; 0: the next one
 void ui_toast(Ui *ui, TextId id);
+int ui_second_language(const Ui *ui);           // of the TV keyboard, -1: none
 void ui_error_text(XError e, TextId *title, TextId *text);
 
 // input.c
@@ -211,6 +227,7 @@ u32 hit(Ui *ui, u64 id, Rect r, u32 flags);
 float area_begin(Ui *ui, Scroll *s, Rect view, bool horizontal);  // returns the offset in whole pixels
 void area_end(Ui *ui, float content);
 void focus_set(Ui *ui, u64 id);
+int focus_group(const Ui *ui);                 // 0: nothing has the focus
 
 // keys.c
 bool key_down(Ui *ui, const PipeEvent *e);
@@ -230,6 +247,7 @@ void open_channel(Ui *ui, const XVideo *v);
 void open_link(Ui *ui, Str link);
 bool looks_like_link(Str s);
 void do_search(Ui *ui, Str words);
+void live_search(Ui *ui, Page *p, Str words);  // results while typing; stays on this page and in no history
 void page_ask(Ui *ui, Page *p);                // first or next part of its list, if one is needed
 void page_retry(Ui *ui, Page *p);
 bool page_result(Ui *ui, XResult *r);
@@ -264,7 +282,7 @@ void draw_picture(Ui *ui, Rect r, float radius, Str url, bool cover);
 typedef enum { IC_HOME, IC_SEARCH, IC_LIBRARY, IC_SETTINGS, IC_PLAY, IC_PAUSE, IC_NEXT, IC_VOLUME, IC_MUTED, IC_CAPTIONS,
                IC_TUNE, IC_FULL, IC_UNFULL, IC_BACK, IC_CLOSE, IC_CHECK, IC_PLUS, IC_SAVE, IC_SAVED, IC_MORE, IC_LINK,
                IC_CLOCK, IC_TRASH, IC_REFRESH, IC_RIGHT, IC_DOWN, IC_UP, IC_USER, IC_GLOBE, IC_ALERT, IC_FORWARD, IC_REWIND,
-               IC_KEYBOARD, IC_BACKSPACE } Icon;
+               IC_KEYBOARD, IC_BACKSPACE, IC_LEFT } Icon;
 void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c);   // pixels
 void draw_mark(Ui *ui, float x, float y, float h);  // the program's sign
 
@@ -303,6 +321,7 @@ enum { CARD_HISTORY = 1 };
 
 // format.c (results live in ui->frame)
 Str fmt_time(Ui *ui, i64 seconds);
+Str fmt_fill(Ui *ui, Str pattern, Str value);  // replaces "{}"
 Str fmt_count(Ui *ui, i64 n);
 Str fmt_age(Ui *ui, i64 unix_s);
 Str fmt_published(Ui *ui, Str s);
@@ -370,7 +389,16 @@ void library_page(Ui *ui, Page *p);
 void settings_page(Ui *ui, Page *p);
 void shell_layout(Ui *ui);
 void shell_draw(Ui *ui);                       // rail, header, bar, toast
-float tv_keyboard(Ui *ui, float x, float y);   // returns its width
+
+// tv_keyboard.c
+float tv_keyboard(Ui *ui, float x, float y, Str offer);  // offer: taken when OK is held. Returns the width
+bool tv_key(Ui *ui, const PipeEvent *e);       // keys that mean something else while the letters are up
+
+// complete.c: what the viewer may be typing, from searches, subscriptions and the titles known here. Best first;
+// each is the whole text of the box. Results live in ui->frame.
+enum { MAX_OFFERS = 6 };
+int complete(Ui *ui, Str typed, const Items *results, Str out[MAX_OFFERS]);
+u32 fold(u32 cp);                              // lower case without accents, for comparing
 
 // state_json.c
 void state_json(Buf *b, Ui *ui);

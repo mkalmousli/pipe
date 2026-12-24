@@ -39,12 +39,16 @@ void store_json(Buf *b, const Store *s)
             t->autoplay ? "true" : "false", t->saver ? "true" : "false", t->muted ? "true" : "false",
             (int)lroundf(t->volume * 1000));
     buf_json_str(b, str(t->caption_lang));
+    buf_str(b, ",\"language\":");
+    buf_json_str(b, str(t->language));
+    buf_str(b, ",\"keyboard\":");
+    buf_json_str(b, str(t->keyboard));
     buf_str(b, "},\"topics\":[");
     for (int i = 0, any = 0; i < UI_TOPICS; i++)
         if (s->topics & (1u << i)) {
             if (any++)
                 buf_str(b, ",");
-            buf_json_str(b, str(ui_topic_key(i)));
+            buf_json_str(b, str(topic_key(i)));
         }
     buf_str(b, "],\"subscriptions\":");
     items_json(b, &s->subs, STORE_SUBS);
@@ -84,11 +88,13 @@ void store_parse(Store *s, const J *o)
     set->volume = (float)CLAMP(json_int(t, "volume", 1000), 0, 1000) / 1000;
     Arena a = {0};
     scopy(set->caption_lang, sizeof set->caption_lang, str_c(&a, json_str(t, "caption_lang")));
+    scopy(set->language, sizeof set->language, str_c(&a, json_str(t, "language")));
+    scopy(set->keyboard, sizeof set->keyboard, str_c(&a, json_str(t, "keyboard")));
     s->topics = 0;
     const J *topics = json_get(o, "topics");
     for (const J *e = topics && topics->kind == J_ARR ? topics->child : NULL; e; e = e->next)
         for (int i = 0; i < UI_TOPICS; i++)
-            if (e->kind == J_STR && str_eq(e->str, str(ui_topic_key(i))))
+            if (e->kind == J_STR && str_eq(e->str, str(topic_key(i))))
                 s->topics |= 1u << i;
     items_parse(&s->subs, json_get(o, "subscriptions"), STORE_SUBS);
     items_parse(&s->history, json_get(o, "history"), STORE_HISTORY);

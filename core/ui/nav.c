@@ -50,6 +50,7 @@ static void queue(Ui *ui, NavOp op, PageKind tab, Page *p)
 {
     page_free(ui->nav_page);
     ui->nav = op;
+    ui->nav_stay = false;
     ui->nav_tab = tab;
     ui->nav_page = p;
     ui->laid_out = false;
@@ -122,7 +123,10 @@ void nav_apply(Ui *ui)
     if (op == NAV_NONE)
         return;
     Page *before = page_top(ui), *next = ui->nav_page;
-    before->focus = ui->focus;
+    u64 stay = ui->nav_stay ? ui->focus : 0;
+    ui->nav_stay = false;
+    if (!stay && focus_group(ui) != GROUP_RAIL)
+        before->focus = ui->focus;
     if (before->kind == PG_WATCH)
         watch_remember(ui);   // so the library already shows it
     ui->nav = NAV_NONE;
@@ -158,7 +162,12 @@ void nav_apply(Ui *ui)
         ui->in.drag = NULL;
         ui->in.scrolling = false;
         ui->clear_sure = false;
+        ui->to_results = false;
+        ui->typed_at = 0;
+        ui->in.ok = 0;
     }
+    if (stay)
+        ui->focus = stay;
     // What was registered points into pages that may be gone.
     ui->n_hits = ui->n_areas = 0;
     ui->laid_out = false;
@@ -170,6 +179,8 @@ void open_item(Ui *ui, const Item *it)
 {
     if (!it)
         return;
+    if (page_top(ui)->kind == PG_SEARCH && page_top(ui)->live)   // it led to something, so it is worth remembering
+        store_searched(&ui->store, str(page_top(ui)->query));
     if (it->v.is_list) {
         Page *p = page_new(PG_LIST, it->v.url.p);
         p->about = item_dup(it);
@@ -220,6 +231,26 @@ void open_link(Ui *ui, Str link)
     free(it);
 }
 
+static void set_query(Ui *ui, Page *p, const char *query)
+{
+    if (p->ticket && ui->x)
+        extract_cancel(ui->x, p->ticket);
+    p->ticket = 0;
+    free(p->query);
+    p->query = xstrdup(query);
+    items_clear(&p->items);
+    p->asked = p->more = false;
+    p->error = XE_NONE;
+    scroll_to(&p->scroll, 0);
+    ui_need(ui, 0);
+}
+
+void live_search(Ui *ui, Page *p, Str words)
+{
+    set_query(ui, p, str_c(&ui->frame, words));
+    p->live = true;
+}
+
 void do_search(Ui *ui, Str words)
 {
     words = str_trim(words);
@@ -233,7 +264,16 @@ void do_search(Ui *ui, Str words)
     store_searched(&ui->store, words);
     Page *top = page_top(ui);
     field_activate(ui, false);
-    if (top->kind == PG_SEARCH && !strcmp(top->query, query)) {
+    if (top->kind == PG_SEARCH && ui->tv) {   // the letters stay, so this stays one page however often it is asked
+        if (strcmp(top->query, query))
+            set_query(ui, top, query);
+        else if (top->error)
+            page_retry(ui, top);
+        top->live = false;
+        field_set(&ui->field, str(query));
+        ui->typed_at = 0;
+        ui->to_results = true;
+    } else if (top->kind == PG_SEARCH && !strcmp(top->query, query)) {
         page_retry(ui, top);
     } else if (top->kind == PG_SEARCH && !top->query[0]) {
         free(top->query);

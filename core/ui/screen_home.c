@@ -33,7 +33,7 @@ static float topics(Ui *ui, Page *p, float y, bool wrap)
     }
     float from = x;
     for (int i = 0; i < UI_TOPICS; i++) {
-        Str name = str(ui_topic_name(i));
+        Str name = topic_name(ui->lang, i);
         if (wrap) {
             float end = x;
             chip(ui, 0, &end, y, name, false, false);

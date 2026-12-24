@@ -44,6 +44,11 @@ static bool paths_linux(Linux *w)
     const char *runtime = join_linux(w, w->host.exec_dir, "runtime");
     struct stat info;
     w->host.runtime_dir = stat(runtime, &info) == 0 && S_ISDIR(info.st_mode) ? runtime : "";
+    static const char *const names[] = {"LC_ALL", "LC_MESSAGES", "LANG"};   // the first one that is set decides
+    for (int i = 0; i < COUNT(names) && !w->host.language; i++) {
+        const char *v = getenv(names[i]);
+        if (v && *v) w->host.language = str_c(&w->paths, str(v));
+    }
     w->host.data_dir = xdg_linux(w, "PIPE_DATA", "XDG_DATA_HOME", ".local/share/pipe");
     w->host.cache_dir = xdg_linux(w, "PIPE_CACHE", "XDG_CACHE_HOME", ".cache/pipe");
     return w->host.data_dir && w->host.cache_dir &&

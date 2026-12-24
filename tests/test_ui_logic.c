@@ -174,8 +174,37 @@ static void store(void)
     dir_remove(dir);
 }
 
+static int holes(const char *s)
+{
+    int n = 0;
+    for (; (s = strstr(s, "{}")); s += 2) n++;
+    return n;
+}
+
+static void languages(void)
+{
+    for (int lang = 0; lang < UI_LANGUAGES; lang++) {
+        for (int id = 0; id < UI_STRING_COUNT; id++) {
+            const char *en = text_in(0, (TextId)id), *s = text_in(lang, (TextId)id);
+            assert(s && *s && !holes(en) == !holes(s));
+            if (lang && strlen(en) > 24 && s == en) {
+                fprintf(stderr, "%s has no text for \"%s\"\n", lang_code(lang), en);
+                abort();
+            }
+        }
+        for (int i = 0; i < UI_TOPICS; i++) assert(topic_name(lang, i).n && topic_query(lang, i).n);
+        assert(lang_find(lang_code(lang)) == lang);
+    }
+    assert(lang_find("de-AT") == 1 && lang_find("de_DE.UTF-8") == 1 && lang_find("den") == -1 && lang_find("C") == -1 && lang_find(NULL) == -1);
+    int ru = lang_find("ru"), ar = lang_find("ar"), fr = lang_find("fr");
+    assert(lang_plural(ru, 1) == 0 && lang_plural(ru, 22) == 1 && lang_plural(ru, 12) == 2 && lang_plural(ru, 111) == 2 && lang_plural(ru, 101) == 0);
+    assert(lang_plural(ar, 2) == 1 && lang_plural(ar, 7) == 2 && lang_plural(ar, 11) == 3 && lang_plural(fr, 0) == 0);
+    assert(fold(0xc4) == 'a' && fold(0x17e) == 'z' && fold(0x130) == 'i' && fold(0x42f) == 0x44f && fold(0x401) == 0x435 && fold(0x131) == 'i');
+}
+
 int main(void)
 {
+    languages();
     focus_grid();
     scrolling();
     captions();

@@ -57,6 +57,12 @@ static bool paths_win(Win *w)
     }
     free(path);
     if (!w->host.data_dir || !w->host.exec_dir) return false;
+    wchar_t language[LOCALE_NAME_MAX_LENGTH];
+    if (GetUserDefaultLocaleName(language, LOCALE_NAME_MAX_LENGTH)) {
+        char *name = win_utf8(language);
+        w->host.language = name ? arena_fmt(&w->paths, "%s", name) : NULL;
+        free(name);
+    }
     w->host.runtime_dir = win_path_join(w, w->host.exec_dir, "runtime");
     wchar_t *runtime = win_wide(w->host.runtime_dir);
     DWORD attributes = runtime ? GetFileAttributesW(runtime) : INVALID_FILE_ATTRIBUTES;

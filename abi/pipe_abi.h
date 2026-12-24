@@ -76,6 +76,8 @@ struct PipeHost {
     void (*keep_awake)(PipeHost *, int on);                    // no screen saver while a video plays
     void (*quit)(PipeHost *);
     void *native[4];          // Android: JavaVM*, activity jobject, ANativeWindow*, AAssetManager*. Else NULL.
+    // Appended; look at `size` before reading.
+    const char *language;     // what the system speaks, "de-DE" or "de_DE.UTF-8"; NULL or "" unknown
 };
 
 // ---- player (stable: driven across a core swap) ----

@@ -35,9 +35,27 @@ static bool move_focus(Ui *ui, Dir dir)
             }
         return false;
     }
-    u64 to = focus_move(items, n, ui->focus, dir);
+    ui->to_results = false;
+    if (ui->tv && dir == DIR_RIGHT && focus_group(ui) == GROUP_RAIL) {
+        u64 back = page_top(ui)->focus;   // where the viewer was, else the first thing of the page
+        for (int i = 0; i < n; i++)
+            if (items[i].id == back && items[i].group != GROUP_RAIL) {
+                focus_set(ui, back);
+                return true;
+            }
+        ui->focus = 0;
+        ui_need(ui, 0);
+        return true;
+    }
+    bool ring = ui->tv && focus_group(ui) == GROUP_KEYS;
+    u64 to = ring && dir != DIR_RIGHT ? 0 : focus_move(items, n, ui->focus, dir);
+    if (ring && !to)
+        to = focus_ring(items, n, ui->focus, dir);
     if (!to)
         return false;
+    for (int i = 0; i < n; i++)
+        if (items[i].id == to && items[i].group == GROUP_RAIL && focus_group(ui) != GROUP_RAIL)
+            page_top(ui)->focus = ui->focus;
     focus_set(ui, to);
     return true;
 }
@@ -145,6 +163,13 @@ static bool letter_key(Ui *ui, const PipeEvent *e)
     }
 }
 
+// Seconds to jump. An arrow that is held gets faster, so that the end of a film is not a minute away.
+static int stride(const Ui *ui)
+{
+    int held = ui->in.repeats;
+    return !ui->tv ? 5 : held < 6 ? 10 : held < 16 ? 30 : 60;
+}
+
 // Arrows and OK on the video page.
 static bool page_key(Ui *ui, int key)
 {
@@ -152,14 +177,14 @@ static bool page_key(Ui *ui, int key)
     int dir = key == PIPE_KEY_LEFT ? -1 : key == PIPE_KEY_RIGHT ? 1 : 0;
     bool scrub = ui->focus == SCRUB && (ui->tv || ui->in.keys);
     if (dir && scrub) {
-        watch_jump(ui, dir * (ui->tv ? 10 : 5));
+        watch_jump(ui, dir * stride(ui));
         return true;
     }
     if (ui->tv) {
         if (controls_up(ui))
             return false;
         if (dir) {
-            watch_jump(ui, dir * 10);
+            watch_jump(ui, dir * stride(ui));
             focus_set(ui, SCRUB);
         } else if (key == PIPE_KEY_ENTER) {
             watch_pause(ui, !w->paused);
@@ -218,15 +243,67 @@ static void escape(Ui *ui, int key)
         nav_back(ui, key == PIPE_KEY_BACK);
 }
 
+// Back on a page of the rail: to the letters or the top first, then to the rail, from there out.
+static bool tv_back(Ui *ui)
+{
+    Page *p = page_top(ui);
+    int group = focus_group(ui);
+    if (p->kind == PG_WATCH || p->kind == PG_LIST || !group || group == GROUP_RAIL)
+        return false;
+    if (p->kind == PG_SEARCH && group != GROUP_KEYS && ui->key_last) {
+        focus_set(ui, ui->key_last);
+        return true;
+    }
+    if (p->scroll.target > 1 && p->kind != PG_SEARCH) {
+        scroll_to(&p->scroll, 0);
+        ui->focus = 0;
+        ui_need(ui, 0);
+        return true;
+    }
+    for (int i = 0; i < ui->n_hits; i++)
+        if (ui->hits[i].group == GROUP_RAIL && (ui->hits[i].flags & HIT_ENTRY)) {
+            p->focus = ui->focus;
+            focus_set(ui, ui->hits[i].id);
+            return true;
+        }
+    return false;
+}
+
+static const Hit *focused_hit(const Ui *ui)
+{
+    for (int i = 0; i < ui->n_hits; i++)
+        if (ui->hits[i].id == ui->focus && ui->hits[i].layer == ui->top_layer)
+            return &ui->hits[i];
+    return NULL;
+}
+
+static void press(Ui *ui, const Hit *h, bool menu)
+{
+    *(menu ? &ui->in.menu : &ui->in.clicked) = h->id;
+    ui->in.click_x = h->r.x + h->r.w * 0.5f;
+    ui->in.click_y = h->r.y + h->r.h * 0.4f;
+}
+
 static bool dispatch(Ui *ui, const PipeEvent *e)
 {
     int key = e->key;
-    if (ui->field.active && field_key(ui, e))
+    ui->in.repeats = e->mods & PIPE_MOD_REPEAT ? ui->in.repeats + 1 : 0;
+    if (ui->field.active && field_key(ui, e)) {
+        ui->typed_at = ui->tv ? ui->now : 0;
+        return true;
+    }
+    if (tv_key(ui, e))
         return true;
     if (shortcut(ui, e))
         return true;
     if (key == PIPE_KEY_ESCAPE || key == PIPE_KEY_BACK) {
-        escape(ui, key);
+        if (!ui->tv || ui->menu.kind || !tv_back(ui))
+            escape(ui, key);
+        return true;
+    }
+    const Hit *h = ui->tv || ui->in.keys ? focused_hit(ui) : NULL;
+    if (ui->tv && !ui->w.video && h && (key == PIPE_KEY_PLAY_PAUSE || key == PIPE_KEY_PLAY)) {
+        press(ui, h, false);
         return true;
     }
     if (key == PIPE_KEY_F11) {
@@ -246,7 +323,19 @@ static bool dispatch(Ui *ui, const PipeEvent *e)
     }
     if (watch_shown(ui) && ui->tv)
         watch_controls(ui);
+    if (h && (h->flags & HIT_ADJUST) && (key == PIPE_KEY_LEFT || key == PIPE_KEY_RIGHT)) {
+        ui->in.adjust = h->id;
+        ui->in.adjust_dir = key == PIPE_KEY_LEFT ? -1 : 1;
+        return true;
+    }
     switch (key) {
+    case PIPE_KEY_PAGE_UP:
+    case PIPE_KEY_PAGE_DOWN:   // the channel keys of a remote: two lines at once
+        if (!ui->tv)
+            return scroll_page(ui, key);
+        move_focus(ui, key == PIPE_KEY_PAGE_UP ? DIR_UP : DIR_DOWN);
+        move_focus(ui, key == PIPE_KEY_PAGE_UP ? DIR_UP : DIR_DOWN);
+        return true;
     case PIPE_KEY_UP: move_focus(ui, DIR_UP); return true;
     case PIPE_KEY_DOWN:
         if (!move_focus(ui, DIR_DOWN))
@@ -257,18 +346,17 @@ static bool dispatch(Ui *ui, const PipeEvent *e)
     case PIPE_KEY_TAB: tab(ui, e->mods & PIPE_MOD_SHIFT); return true;
     case PIPE_KEY_ENTER:
     case PIPE_KEY_MENU: {
-        const Hit *h = NULL;
-        for (int i = 0; i < ui->n_hits && !h; i++)
-            if (ui->hits[i].id == ui->focus && ui->hits[i].layer == ui->top_layer)
-                h = &ui->hits[i];
-        if (!h || !(ui->tv || ui->in.keys) || (e->mods & PIPE_MOD_REPEAT))
+        if (!h || (e->mods & PIPE_MOD_REPEAT))
             return true;
-        bool menu = key == PIPE_KEY_MENU || (e->mods & PIPE_MOD_SHIFT);
-        if (menu && !(h->flags & HIT_LONG))
-            return true;
-        *(menu ? &ui->in.menu : &ui->in.clicked) = h->id;
-        ui->in.click_x = h->r.x + h->r.w * 0.5f;
-        ui->in.click_y = h->r.y + h->r.h * 0.4f;
+        bool menu = key == PIPE_KEY_MENU || (e->mods & PIPE_MOD_SHIFT), can = h->flags & HIT_LONG;
+        if (ui->tv && can && !menu) {   // few remotes have a menu key: OK held does the same
+            press(ui, h, false);
+            ui->in.clicked = 0;
+            ui->in.ok = h->id;
+            ui->in.ok_at = ui->now;
+        } else if (!menu || can) {
+            press(ui, h, menu);
+        }
         return true;
     }
     case PIPE_KEY_SEARCH: nav_tab(ui, PG_SEARCH); return true;

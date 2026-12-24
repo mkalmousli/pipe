@@ -58,8 +58,21 @@ static void tab(Ui *ui, int i, Rect r)
     gfx_rect(ui->g, (Rect){cx - pw / 2, y, pw, ph}, ph / 2, with_alpha(t->hover, 0.6f * up * (1 - sel)));
     draw_icon(ui, tabs[i].icon, cx, y + ph / 2, UX(22), c);
     draw_text_mid(ui, FONT_BOLD, TS_TINY, (Rect){r.x, y + ph + UX(4), r.w, th}, c, T(tabs[i].name));
-    if (st & CLICKED)
+    if (ui->tv && on && (st & CLICKED) && page_top(ui)->kind == tabs[i].kind) {
+        ui->focus = 0;   // it is open already: into the page
+        ui_need(ui, 0);
+    } else if (st & CLICKED) {
         nav_tab(ui, tabs[i].kind);
+    } else if (ui->tv && !on && (st & FOCUSED)) {   // resting on a tab opens it
+        const u64 rest = UINT64_C(280000000);
+        u64 since = ui->now - ui->focus_at;
+        if (since >= rest) {
+            nav_tab(ui, tabs[i].kind);
+            ui->nav_stay = true;
+        } else {
+            ui_need(ui, rest - since);
+        }
+    }
 }
 
 static void rail(Ui *ui)

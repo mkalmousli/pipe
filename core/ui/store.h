@@ -11,6 +11,8 @@ typedef struct Settings {
     bool light, captions, autoplay, saver, muted;
     float volume;              // 0..1
     char caption_lang[24];     // the language chosen last
+    char language[8];          // of the texts, "" that of the system
+    char keyboard[8];          // second alphabet of the TV keyboard, "" automatic, "-" none
 } Settings;
 typedef struct StoreFile StoreFile;
 typedef struct Store {

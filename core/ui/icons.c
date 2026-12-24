@@ -198,6 +198,7 @@ void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
         arc(&p, 12, 12, 7.5f, -0.6f, 4.4f);
         PATH(18.8f, 3.8f, 18.4f, 8.2f, 14, 7.8f);
         break;
+    case IC_LEFT: PATH(14.5f, 6, 8.5f, 12, 14.5f, 18); break;
     case IC_RIGHT: PATH(9.5f, 6, 15.5f, 12, 9.5f, 18); break;
     case IC_DOWN: PATH(6, 9.5f, 12, 15.5f, 18, 9.5f); break;
     case IC_UP: PATH(6, 14.5f, 12, 8.5f, 18, 14.5f); break;

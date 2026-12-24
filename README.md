@@ -13,6 +13,8 @@
 
 <img src="docs/images/tv.webp" width="610" alt="The home page on a TV, driven by a remote">&nbsp;<img src="docs/images/phone.webp" width="164" alt="A video page on a phone">
 
+<img src="docs/images/tv-search.webp" width="610" alt="Typing on a TV: suggestions and results beside the letters">
+
 <sub>The desktop, TV and phone layouts, drawn by pipe with made-up videos.</sub>
 </div>
 
@@ -22,6 +24,9 @@
   Cloudflare Stream.
 - **No account.** Subscriptions, history and saved videos stay in a file on your device.
 - **One interface** for mouse, touch and remote control.
+- **Made for a remote.** Suggestions and results appear while you type, holding OK takes a suggestion, and each setting
+  changes with left and right.
+- **Speaks** English, German, Spanish, French, Portuguese, Turkish, Russian and Arabic, with a TV keyboard for each.
 - **Starts playing early.** It begins with the first usable link and switches to longer-lasting ones unnoticed.
 - **Follows the sites.** The official yt-dlp nightly builds are fetched, checked and tried out in the background. Nothing in
   the C code knows how a web site works.

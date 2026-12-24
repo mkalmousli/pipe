@@ -33,6 +33,12 @@ static void queue_test(Jobs *q, const Target *t, const char *program, const char
     *j = (Job){.cmd = c, .label = fmt("%s (%s)", name, t->sanitize ? t->sanitize : "python"), .dir = dir, .log = fmt("%s.log", dir)};
 }
 
+// The libraries a test needs follow from what it includes, the shared part of the UI tests too.
+static char *test_text(const char *src) {
+    char *text = slurp(src, NULL);
+    return strstr(text, "\"ui_harness.h\"") ? fmt("%s%s", text, slurp("tests/ui_harness.h", NULL)) : text;
+}
+
 static void build_tests(const Target *t, const char *only, Jobs *q) {
     List lib = {0}, objects = {0}, all = {0}, tests = {0}, ar = {0};
     core_sources(t, &lib);
@@ -46,7 +52,7 @@ static void build_tests(const Target *t, const char *only, Jobs *q) {
         const char *src = all.v[i];
         if (strncmp(src, "tests/test_", 11) || strchr(src + 11, '/') || (only && !strstr(src, only)) ||
             (!for_target(t, src) && !strstr(src, "android_logic"))) continue;   // that one needs no Android
-        char *text = slurp(src, NULL);
+        char *text = test_text(src);
         if (!strcmp(t->sanitize, "thread") && strstr(text, NO_TSAN[0])) continue;
         add1(&tests, src);
     }
@@ -64,7 +70,7 @@ static void build_tests(const Target *t, const char *only, Jobs *q) {
     List test_objects = {0};
     compile(t, &tests, &test_objects);
     for (int i = 0; i < tests.n; i++) {
-        char *text = slurp(tests.v[i], NULL), *name = fmt("%s", base_name(tests.v[i]));
+        char *text = test_text(tests.v[i]), *name = fmt("%s", base_name(tests.v[i]));
         *strrchr(name, '.') = 0;
         List c = {0}, inputs = {0}, more = {0};
         compiler(t, &c);

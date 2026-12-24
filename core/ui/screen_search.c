@@ -35,7 +35,7 @@ static float suggestions(Ui *ui, float x, float y, float w)
             open_link(ui, typed);
         y += h;
     } else if (typed.n) {
-        Str label = str(arena_fmt(&ui->frame, "%s \"%.*s\"", ui_text(T_SEARCH_FOR), (int)typed.n, typed.p));
+        Str label = fmt_fill(ui, T(T_SEARCH_FOR), typed);
         if (row(ui, ID("go"), (Rect){x, y, w, h}, IC_SEARCH, label, NULL))
             do_search(ui, typed);
         y += h;
@@ -60,79 +60,106 @@ static float suggestions(Ui *ui, float x, float y, float w)
     return y - top;
 }
 
-// Letters for a remote. The system keyboard is one key away for every other script.
-float tv_keyboard(Ui *ui, float x, float y)
+static void results(Ui *ui, Page *p, float x, float *y, float w)
 {
-    static const char keys[] = "abcdefghijklmnopqrstuvwxyz1234567890";
-    enum { COLS = 6 };
-    float k = UX(44), gap = UX(6), w = COLS * (k + gap) - gap;
+    Rect v = ui->view;
+    bool reached = false;
+    if (!p->asked)
+        page_ask(ui, p);
+    if (ui->to_results && p->asked && !p->ticket) {
+        ui->to_results = false;
+        if (p->items.n)
+            focus_set(ui, id_at(ID("results"), 0));
+    }
+    if (p->items.n) {
+        *y += cards_grid(ui, ID("results"), &p->items, x, *y, w, 0, p->more && !p->error, &reached);
+        if (reached && !p->live)
+            page_ask(ui, p);
+    } else if (p->error) {
+        if (failure(ui, (Rect){x, *y, w, v.h * 0.8f}, p->error, p->message))
+            page_retry(ui, p);
+    } else if (!p->asked || p->ticket) {
+        *y += placeholder_grid(ui, x, *y, w, 3);
+    } else {
+        message(ui, (Rect){x, *y, w, v.h * 0.8f}, IC_SEARCH, T(T_NO_RESULTS), T(T_NO_RESULTS_TEXT), false);
+    }
+}
+
+// Beside the letters: what might be meant, and below it what that finds.
+static float offers_list(Ui *ui, const Str *offers, int n, float x, float y, float w)
+{
+    float top = y, h = UX(44);
+    Str words = str_trim(str(ui->field.text));
     int group = ui->group;
-    ui->group = GROUP_PAGE + 2;
-    Rect box = {x, y, w, UX(48)};
-    gfx_rect(ui->g, box, UX(12), ui->t->surface);
-    field_draw(ui, inset(box, UX(14), 0), TS_BODY);
-    y += UX(48 + 14);
-    for (int i = 0; keys[i]; i++) {
-        Rect r = {x + (float)(i % COLS) * (k + gap), y + (float)(i / COLS) * (k + gap), k, k};
-        u32 st = hit(ui, id_at(ID("letter"), (u64)i), r, HIT_FOCUS | (i ? 0 : HIT_FIRST | HIT_ENTRY));
-        gfx_rect(ui->g, r, UX(10), st & (HOT | FOCUSED) ? ui->t->hover : ui->t->raised);
-        draw_text_mid(ui, FONT_BOLD, TS_HEAD, r, ui->t->text, (Str){keys + i, 1});
-        if (st & CLICKED)
-            field_insert(&ui->field, (Str){keys + i, 1});
+    ui->group = GROUP_SUGGEST;
+    if (looks_like_link(words)) {
+        if (row(ui, ID("link"), (Rect){x, y, w, h}, IC_LINK, T(T_OPEN_LINK), NULL))
+            open_link(ui, words);
+        y += h;
     }
-    y += 6 * (k + gap) + UX(4);
-    float bw = (w - 3 * gap) / 4;
-    static const Icon icons[] = {IC_KEYBOARD, IC_BACKSPACE, IC_TRASH, IC_SEARCH};
-    for (int i = 0; i < 4; i++) {
-        Rect r = {x + (float)i * (bw + gap), y, bw, UX(44)};
-        if (!button(ui, id_at(ID("key"), (u64)i), r, icons[i], (Str){0}, i == 3 ? BTN_FILLED : BTN_PLAIN, 0))
-            continue;
-        PipeEvent back = {.type = PIPE_EV_KEY_DOWN, .key = PIPE_KEY_BACKSPACE};
-        switch (i) {
-        case 0: field_activate(ui, true); break;
-        case 1: field_key(ui, &back); break;
-        case 2: field_set(&ui->field, S("")); break;
-        default: do_search(ui, str(ui->field.text)); break;
-        }
-    }
-    y += UX(44 + 6);
-    if (button(ui, ID("key-space"), (Rect){x, y, w, UX(40)}, -1, T(T_KEY_SPACE), BTN_PLAIN, 0))
-        field_insert(&ui->field, S(" "));
+    for (int i = 0; i < n; i++, y += h)
+        if (row(ui, id_at(ID("offer"), (u64)i), (Rect){x, y, w, h}, IC_SEARCH, offers[i], NULL))
+            do_search(ui, offers[i]);
     ui->group = group;
-    return w;
+    return y > top ? y - top + UX(16) : 0;
+}
+
+// Looks the text up once nothing was typed for a moment. The pause is long enough not to ask for every letter.
+static void look_ahead(Ui *ui, Page *p)
+{
+    const u64 pause = UINT64_C(900000000);
+    if (!ui->typed_at)
+        return;
+    u64 waited = ui->now - ui->typed_at;
+    if (waited < pause) {
+        ui_need(ui, pause - waited);
+        return;
+    }
+    ui->typed_at = 0;
+    Str words = str_trim(str(ui->field.text));
+    if (words.n >= 3 && !looks_like_link(words) && !str_eq(words, str(p->query)))
+        live_search(ui, p, words);
+}
+
+static void tv_search(Ui *ui, Page *p)
+{
+    look_ahead(ui, p);
+    Str offers[MAX_OFFERS], words = str_trim(str(ui->field.text));
+    bool finished = p->query[0] && !p->live && str_eq(words, str(p->query));
+    int n = finished ? 0 : complete(ui, str(ui->field.text), &p->items, offers);
+    float used = tv_keyboard(ui, ui->view.x + ui->pad, ui->view.y + UX(36), n ? offers[0] : S("")) + UX(32) + ui->pad;
+    ui->view.x += used;
+    ui->view.w -= used;
+    ui->pad = UX(8);
+    Rect v = ui->view;
+    float off = area_begin(ui, &p->scroll, v, false), top = v.y + UX(36) - off, y = top;
+    float x = v.x + ui->pad, w = v.w - 2 * ui->pad;
+    if (!words.n) {
+        y += suggestions(ui, x, y, fminf(w, UX(640)));
+    } else {
+        if (!finished)
+            y += offers_list(ui, offers, p->query[0] ? MIN(n, 3) : n, x, y, fminf(w, UX(640)));
+        if (p->query[0])
+            results(ui, p, x, &y, w);
+    }
+    area_end(ui, y - top + UX(48));
 }
 
 void search_page(Ui *ui, Page *p)
 {
     if (ui->tv) {
-        float used = tv_keyboard(ui, ui->view.x + ui->pad, ui->view.y + UX(36)) + UX(32) + ui->pad;
-        ui->view.x += used;
-        ui->view.w -= used;
-        ui->pad = UX(8);
+        tv_search(ui, p);
+        return;
     }
     Rect v = ui->view;
-    float off = area_begin(ui, &p->scroll, v, false), top = v.y + UX(ui->tv ? 36 : 16) - off, y = top;
+    float off = area_begin(ui, &p->scroll, v, false), top = v.y + UX(16) - off, y = top;
     float x = v.x + ui->pad, w = v.w - 2 * ui->pad;
-    bool typing = strcmp(ui->field.text, p->query) != 0 && (ui->field.active || ui->tv);
+    bool typing = strcmp(ui->field.text, p->query) != 0 && ui->field.active;
     if (!p->query[0] || typing) {
         float sw = fminf(w, UX(640));
-        y += suggestions(ui, ui->tv ? x : x + (w - sw) / 2, y, sw);
+        y += suggestions(ui, x + (w - sw) / 2, y, sw);
     } else {
-        bool reached = false;
-        if (!p->asked)
-            page_ask(ui, p);
-        if (p->items.n) {
-            y += cards_grid(ui, ID("results"), &p->items, x, y, w, 0, p->more && !p->error, &reached);
-            if (reached)
-                page_ask(ui, p);
-        } else if (p->error) {
-            if (failure(ui, (Rect){x, y, w, v.h * 0.8f}, p->error, p->message))
-                page_retry(ui, p);
-        } else if (!p->asked || p->ticket) {
-            y += placeholder_grid(ui, x, y, w, 3);
-        } else {
-            message(ui, (Rect){x, y, w, v.h * 0.8f}, IC_SEARCH, T(T_NO_RESULTS), T(T_NO_RESULTS_TEXT), false);
-        }
+        results(ui, p, x, &y, w);
     }
     area_end(ui, y - top + UX(48));
 }

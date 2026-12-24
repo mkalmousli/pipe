@@ -45,7 +45,7 @@ static void start(Ui *ui)
         add_source(ui, X_SEARCH, s->history.v[i]->v.title);
     for (int i = 0; i < UI_TOPICS; i++)
         if (s->topics & (1u << i))
-            add_source(ui, X_SEARCH, str(ui_topic_query(i)));
+            add_source(ui, X_SEARCH, topic_query(ui->lang, i));
     for (int i = 0; i < f->n; i++)
         f->src[i].ticket = extract_ask(ui->x, f->src[i].kind, f->src[i].query.p, 0);
 }

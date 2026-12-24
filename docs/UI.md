@@ -12,9 +12,11 @@ frame, it is drawn again between them. Nothing moving means no frame: `ui_need(u
 | draw.c, icons.c, widgets.c, cards.c, menu.c, shell.c, field.c, format.c | what screens are made of |
 | screen_*.c, feed.c | home (feed mixed on the device), search, lists and library, settings, video page |
 | watch.c, watch_act.c, player_view.c, player_controls.c, captions*.c | the open video |
+| tv_keyboard.c, complete.c | the letters of a TV, and guesses at what is being typed |
+| strings.c, lang_*.c | all texts in all languages, plurals, topics |
 | item.c, store.c, store_file.c | what is kept in `state.json`, written by its own thread |
 | state_json.c | everything one core hands to the next |
-| strings.h, theme.h | all texts, all colours and sizes |
+| strings.h, theme.h | all English texts, all colours and sizes |
 
 Rules
 - Pages change only in `nav_apply`, after drawing. Asking for it during drawing is fine.
@@ -22,6 +24,17 @@ Rules
 - Lengths are design units through `UX()`. A TV is always 600 units high, whatever the host says about its scale.
 - Lists register items up to one screen beyond the edge, so the focus can walk on and pull the page along.
 - Everything must be reachable with four arrows, OK and Back.
+- A new text goes into strings.h and every lang_*.c; test_ui_logic fails if a longer one is missing. A new language is
+  one file, one line in strings.c, its plural rule and its letters in tv_keyboard.c.
+
+## A remote
+
+Every press counts; tests/test_tv.c measures the letters.
+
+- OK held: the menu of a card, or on a letter the best suggestion. Back: to the letters or the top, then the rail, then out.
+- Resting on a tab opens it. Right leads back to where the viewer was. The letters are a ring, no edge is a dead end.
+- Settings change with left and right (`HIT_ADJUST`). An arrow held while seeking gets faster.
+- Typing looks results up after a pause of 0.9 s (`live_search`). Suggestions come only from what is on the device.
 
 ## Working without a network
 

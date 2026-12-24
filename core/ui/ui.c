@@ -1,4 +1,5 @@
 // The frame: answers from other threads, input, drawing, and when to come back.
+#include <stddef.h>
 #include <math.h>
 #include <stdlib.h>
 
@@ -40,6 +41,28 @@ void ui_need(Ui *ui, u64 ns)
     ui->next = MIN(ui->next, ns);
 }
 
+static int system_language(const Ui *ui)
+{
+    const PipeHost *h = ui->host;
+    bool known = h->size >= offsetof(PipeHost, language) + sizeof h->language;   // an older host ends before it
+    int lang = known ? lang_find(h->language) : 0;
+    return MAX(lang, 0);
+}
+
+static void choose_language(Ui *ui)
+{
+    const char *set = ui->store.set.language;
+    int lang = set[0] ? lang_find(set) : -1;
+    ui->lang = lang >= 0 ? lang : system_language(ui);
+}
+
+int ui_second_language(const Ui *ui)
+{
+    const char *set = ui->store.set.keyboard;
+    int lang = set[0] == '-' ? -1 : set[0] ? lang_find(set) : ui->lang ? 0 : system_language(ui);
+    return lang == ui->lang ? -1 : lang;
+}
+
 void ui_toast(Ui *ui, TextId id)
 {
     scopy(ui->toast, sizeof ui->toast, ui_text(id));
@@ -74,6 +97,7 @@ static void draw(Ui *ui)
     ui->tick++;
     ui->n_pictures = 0;
     ui->t = ui->store.set.light ? &theme_light : &theme_dark;
+    choose_language(ui);
     input_begin(ui);
     shell_layout(ui);
     gfx_begin(ui->g, (int)ui->W, (int)ui->H, ui->t->bg);

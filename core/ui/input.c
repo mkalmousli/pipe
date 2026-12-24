@@ -69,6 +69,14 @@ void area_end(Ui *ui, float content)
     clip_pop(ui);
 }
 
+int focus_group(const Ui *ui)
+{
+    for (int i = 0; ui->focus && i < ui->n_hits; i++)
+        if (ui->hits[i].id == ui->focus)
+            return ui->hits[i].group;
+    return 0;
+}
+
 static const Hit *top_hit(const Ui *ui, float x, float y)
 {
     for (int i = ui->n_hits - 1; i >= 0; i--) {
@@ -112,6 +120,7 @@ void focus_set(Ui *ui, u64 id)
     if (id != ui->focus) {
         ui->ring_from = ui->ring;
         ui->ring_t = ui->ring.w > 0 ? 1 : 0;
+        ui->focus_at = ui->now;
     }
     ui->focus = id;
     ui->reveal = true;
@@ -255,8 +264,18 @@ void input_event(Ui *ui, const PipeEvent *e)
         break;
     case PIPE_EV_WHEEL: wheel(ui, e); break;
     case PIPE_EV_KEY_DOWN: key_down(ui, e); break;
+    case PIPE_EV_KEY_UP:
+        if (e->key == PIPE_KEY_ENTER && in->ok) {
+            if (in->ok == ui->focus)
+                in->clicked = in->ok;
+            in->ok = 0;
+            ui->laid_out = false;
+        }
+        break;
     case PIPE_EV_TEXT:
-        if (ui->field.active && e->text && !(in->swallow_slash && !strcmp(e->text, "/")))
+        if (ui->tv && page_top(ui)->kind == PG_SEARCH)
+            ui->typed_at = ui->now;
+        if ((ui->field.active || (ui->tv && page_top(ui)->kind == PG_SEARCH)) && e->text && !(in->swallow_slash && !strcmp(e->text, "/")))
             field_insert(&ui->field, str(e->text));
         in->swallow_slash = false;
         break;
@@ -293,6 +312,17 @@ void input_begin(Ui *ui)
             } else {
                 ui_need(ui, LONG_PRESS_NS - held);
             }
+        }
+    }
+    if (in->ok && ui->laid_out) {
+        u64 held = ui->now - in->ok_at;
+        if (in->ok != ui->focus) {
+            in->ok = 0;
+        } else if (held >= LONG_PRESS_NS) {
+            in->menu = in->ok;
+            in->ok = 0;
+        } else {
+            ui_need(ui, LONG_PRESS_NS - held);
         }
     }
     ui->n_hits = ui->n_areas = ui->n_clips = 0;
@@ -357,6 +387,6 @@ void input_end(Ui *ui)
         ui_need(ui, 0);
     ui->hot = hot;
     // A click for something that is not there any more is dropped.
-    ui->in.clicked = ui->in.menu = 0;
+    ui->in.clicked = ui->in.menu = ui->in.adjust = 0;
     ui->laid_out = true;
 }

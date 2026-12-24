@@ -10,32 +10,45 @@ Str fmt_time(Ui *ui, i64 s)
     return str(h ? arena_fmt(&ui->frame, "%d:%02d:%02d", h, m, sec) : arena_fmt(&ui->frame, "%d:%02d", m, sec));
 }
 
+Str fmt_fill(Ui *ui, Str pattern, Str value)
+{
+    i64 at = str_find(pattern, S("{}"));
+    if (at < 0)
+        return pattern;
+    Str rest = {pattern.p + at + 2, pattern.n - (size_t)at - 2};
+    return str(arena_fmt(&ui->frame, "%.*s%.*s%.*s", (int)at, pattern.p, (int)value.n, value.p, (int)rest.n, rest.p));
+}
+
 Str fmt_count(Ui *ui, i64 n)
 {
-    static const struct { i64 unit; const char *name; } units[] = {{1000000000, "B"}, {1000000, "M"}, {1000, "K"}};
+    static const struct { i64 unit; TextId name; } units[] = {{1000000000, T_BILLION}, {1000000, T_MILLION}, {1000, T_THOUSAND}};
     for (int i = 0; i < COUNT(units); i++)
         if (n >= units[i].unit) {
             i64 whole = n / units[i].unit, tenth = n % units[i].unit * 10 / units[i].unit;
+            const char *name = ui_text(units[i].name);
             if (whole < 10 && tenth)
-                return str(arena_fmt(&ui->frame, "%lld.%lld%s", (long long)whole, (long long)tenth, units[i].name));
-            return str(arena_fmt(&ui->frame, "%lld%s", (long long)whole, units[i].name));
+                return str(arena_fmt(&ui->frame, "%lld%s%lld%s", (long long)whole, ui_text(T_DECIMAL), (long long)tenth, name));
+            return str(arena_fmt(&ui->frame, "%lld%s", (long long)whole, name));
         }
     return str(arena_fmt(&ui->frame, "%lld", (long long)MAX(n, 0)));
+}
+
+static Str counted(Ui *ui, TextId id, i64 n)
+{
+    return fmt_fill(ui, text_part(ui_text(id), lang_plural(ui->lang, n)), fmt_count(ui, n));
 }
 
 Str fmt_age(Ui *ui, i64 at)
 {
     i64 s = MAX(wall_s() - at, 0);
     static const struct { i64 unit; TextId name; } units[] = {
-        {365 * 86400, T_YEAR}, {30 * 86400, T_MONTH}, {7 * 86400, T_WEEK}, {86400, T_DAY}, {3600, T_HOUR}, {60, T_MINUTE}};
+        {365 * 86400, T_YEARS_AGO}, {30 * 86400, T_MONTHS_AGO}, {7 * 86400, T_WEEKS_AGO}, {86400, T_DAYS_AGO},
+        {3600, T_HOURS_AGO}, {60, T_MINUTES_AGO}};
     if (at <= 0)
         return T(T_NEVER);
     for (int i = 0; i < COUNT(units); i++)
-        if (s >= units[i].unit) {
-            i64 n = s / units[i].unit;
-            return str(arena_fmt(&ui->frame, "%lld %s%s %s", (long long)n, ui_text(units[i].name), n > 1 ? "s" : "",
-                                 ui_text(T_AGO)));
-        }
+        if (s >= units[i].unit)
+            return counted(ui, units[i].name, s / units[i].unit);
     return T(T_NOW);
 }
 
@@ -62,14 +75,11 @@ Str fmt_published(Ui *ui, Str s)
 
 Str fmt_meta(Ui *ui, const XVideo *v)
 {
-    char *views = NULL;
-    if (v->views >= 0)
-        views = arena_fmt(&ui->frame, "%s %s", fmt_count(ui, v->views).p,
-                          ui_text(v->live ? T_WATCHING : v->views == 1 ? T_VIEW : T_VIEWS));
     Str when = fmt_published(ui, v->published);
-    if (!views)
+    if (v->views < 0)
         return when;
+    Str views = counted(ui, v->live ? T_N_WATCHING : T_N_VIEWS, v->views);
     if (!when.n)
-        return str(views);
-    return str(arena_fmt(&ui->frame, "%s  ·  %.*s", views, (int)when.n, when.p));
+        return views;
+    return str(arena_fmt(&ui->frame, "%.*s  ·  %.*s", (int)views.n, views.p, (int)when.n, when.p));
 }
