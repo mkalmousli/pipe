@@ -8,7 +8,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-enum { RING_FRAMES = 1 << 16, MARKS = 256, ANCHORS = 64 };
+enum { RING_FRAMES = 1 << 16, MARKS = 256, ANCHORS = 128 };
 typedef struct Mark { u64 frame; double us, step; } Mark;    // from this ring frame on: position, us per frame
 typedef struct Anchor { u64 at_ns; double us, step_ns, len_ns; } Anchor;  // heard from at_ns on, for len_ns
 

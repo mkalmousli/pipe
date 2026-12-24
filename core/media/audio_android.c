@@ -40,6 +40,7 @@ typedef struct AndroidAudio {
     unsigned control;
     bool flush;
     u64 deadline;
+    i64 read_before;     // frames the device had taken when it was asked to start
     float samples[BLOCK * 2];
 #define DECLARE(name) __typeof__(&name) name;
     AAUDIO_CALLS(DECLARE)
@@ -112,7 +113,8 @@ static bool render(AndroidAudio *d, AudioOut *a, u64 now, bool mute)
     if (d->AAudioStream_getTimestamp(s, CLOCK_MONOTONIC, &position, &nanos) == AAUDIO_OK &&
         position >= 0 && nanos >= 0 && (u64)nanos <= now && now - (u64)nanos < 500000000) {
         i64 ahead = CLAMP(written - position, 0, (i64)d->rate);
-        latency = MAX(0, ahead * 1000000 / d->rate - (i64)((now - (u64)nanos) / 1000));
+        // Some Bluetooth devices report a position that stands still: believe only delays that exist.
+        latency = CLAMP(ahead * 1000000 / d->rate - (i64)((now - (u64)nanos) / 1000), 0, latency + 500000);
     }
     audio_timing(a, d->rate, latency);
 
@@ -157,6 +159,10 @@ static bool tick(AndroidAudio *d, AudioOut *a, u64 now)
     aaudio_stream_state_t state = d->AAudioStream_getState(d->stream), next = state;
     if (d->AAudioStream_waitForStateChange(d->stream, state, &next, 0) == AAUDIO_OK)
         state = next;
+    // Android calls it started once the far end reports progress, which over Bluetooth can take seconds or never
+    // come. What counts is that the device takes sound.
+    if (state == AAUDIO_STREAM_STATE_STARTING && d->AAudioStream_getFramesRead(d->stream) > d->read_before)
+        state = AAUDIO_STREAM_STATE_STARTED;
     switch (state) {
     case AAUDIO_STREAM_STATE_STARTING:
         // Many devices start only when their buffer is full, and can pause only after that. So it is filled even
@@ -168,14 +174,14 @@ static bool tick(AndroidAudio *d, AudioOut *a, u64 now)
     case AAUDIO_STREAM_STATE_STARTED:
         if ((control & 1) || d->flush) {
             audio_timing(a, d->rate, 0);
-            d->deadline = now + 250000000;
+            d->deadline = now + 1000000000;
             return d->AAudioStream_requestPause(d->stream) == AAUDIO_OK;
         }
         return render(d, a, now, false);
     case AAUDIO_STREAM_STATE_PAUSED:
         if (d->flush) {
             d->flush = false;
-            d->deadline = now + 250000000;
+            d->deadline = now + 1000000000;
             return d->AAudioStream_requestFlush(d->stream) == AAUDIO_OK;
         }
         break;
@@ -189,7 +195,8 @@ static bool tick(AndroidAudio *d, AudioOut *a, u64 now)
     audio_timing(a, d->rate, 0);
     if (control & 1)
         return true;
-    d->deadline = now + 2000000000;      // Bluetooth takes its time
+    d->deadline = now + 5000000000;      // Bluetooth takes its time to wake up
+    d->read_before = d->AAudioStream_getFramesRead(d->stream);
     return d->AAudioStream_requestStart(d->stream) == AAUDIO_OK;
 }
 

@@ -1,5 +1,5 @@
 // Plays a real video from the network the way the app does: first with quick links, which may stop working after
-// about a minute of video, then with durable ones. Usage: net_player quick.tsv full.tsv [start seconds] [seconds]
+// about a minute of video, then with durable ones. Usage: net_player quick.tsv full.tsv [start seconds] [seconds] [max height, -1: only the sound]
 // Lines of the files: id, height, fps, bitrate, bytes, vcodec, acodec, url (tab separated). The second file may
 // appear later; it is taken over when it does. Sound goes to the real device at volume 0.
 #include "../core/media/player.h"
@@ -47,7 +47,7 @@ int main(int argc, char **argv)
     Http *http = http_new(NULL);
     int n = load(argv[1], &a, s, COUNT(s));
     PlayerOpen o = {.host = &host, .http = http, .streams = s, .n_streams = n, .start_us = start * 1000000ll,
-                    .screen_height = 1080, .rate = 1};
+                    .screen_height = 1080, .rate = 1, .max_height = argc > 5 ? atoi(argv[5]) : 0};
     PipePlayer p;
     u64 t0 = now_ns(), first = 0, worst_gap = 0, last = 0, refresh_seen = 0, exchanged = 0, slowest = 0, next = t0;
     if (!n || !player_open(&o, &p)) return puts("cannot open"), 1;

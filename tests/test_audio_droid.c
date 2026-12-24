@@ -16,15 +16,17 @@ struct AAudioStream {
 };
 static atomic_int opened, sizes, gaps, state_seen;
 static struct AAudioStream device;
+static atomic_bool bluetooth;   // plays, but never says that it has started, and its timestamps stand still
 
 static void look(AAudioStream *s)        // what the real one calls updateStateMachine
 {
     atomic_store(&gaps, s->xruns);
     if (s->state == AAUDIO_STREAM_STATE_STARTING && s->written - s->read >= s->size)
         s->state = AAUDIO_STREAM_STATE_STARTED, s->since = now_ns();
+    bool runs = s->state == AAUDIO_STREAM_STATE_STARTED;
     if (s->state == AAUDIO_STREAM_STATE_PAUSING) s->state = AAUDIO_STREAM_STATE_PAUSED;
     if (s->state == AAUDIO_STREAM_STATE_FLUSHING) s->state = AAUDIO_STREAM_STATE_FLUSHED, s->written = s->read;
-    while (s->state == AAUDIO_STREAM_STATE_STARTED && now_ns() - s->since > (u64)s->burst * 1000000000 / 44100) {
+    while (runs && now_ns() - s->since > (u64)s->burst * 1000000000 / 44100) {
         s->since += (u64)s->burst * 1000000000 / 44100;
         if (s->written - s->read < s->burst) s->xruns++;
         s->read = MIN(s->read + s->burst, s->written);
@@ -51,14 +53,17 @@ int32_t AAudioStream_getSampleRate(AAudioStream *s) { (void)s; return 44100; }
 int32_t AAudioStream_getFramesPerBurst(AAudioStream *s) { return s->burst; }
 int32_t AAudioStream_getBufferCapacityInFrames(AAudioStream *s) { (void)s; return 22050; }
 aaudio_result_t AAudioStream_setBufferSizeInFrames(AAudioStream *s, int32_t n) { s->size = n; atomic_store(&sizes, n); return n; }
-aaudio_stream_state_t AAudioStream_getState(AAudioStream *s) { return s->state; }
+aaudio_stream_state_t AAudioStream_getState(AAudioStream *s)
+{
+    return s->state == AAUDIO_STREAM_STATE_STARTED && atomic_load(&bluetooth) ? AAUDIO_STREAM_STATE_STARTING : s->state;
+}
 aaudio_result_t AAudioStream_waitForStateChange(AAudioStream *s, aaudio_stream_state_t now, aaudio_stream_state_t *next, int64_t ns)
 {
     assert(ns == 0);
     look(s);
-    *next = s->state;
+    *next = s->state == AAUDIO_STREAM_STATE_STARTED && atomic_load(&bluetooth) ? AAUDIO_STREAM_STATE_STARTING : s->state;
     atomic_store(&state_seen, s->state);
-    return s->state == now ? AAUDIO_ERROR_TIMEOUT : AAUDIO_OK;
+    return *next == now ? AAUDIO_ERROR_TIMEOUT : AAUDIO_OK;
 }
 aaudio_result_t AAudioStream_requestStart(AAudioStream *s) { s->state = AAUDIO_STREAM_STATE_STARTING; return AAUDIO_OK; }
 aaudio_result_t AAudioStream_requestPause(AAudioStream *s) { s->state = AAUDIO_STREAM_STATE_PAUSING; return AAUDIO_OK; }
@@ -76,8 +81,9 @@ int64_t AAudioStream_getFramesWritten(AAudioStream *s) { return s->written; }
 int64_t AAudioStream_getFramesRead(AAudioStream *s) { look(s); return s->read; }
 aaudio_result_t AAudioStream_getTimestamp(AAudioStream *s, clockid_t c, int64_t *f, int64_t *t)
 {
-    (void)s, (void)c, (void)f, (void)t;
-    return AAUDIO_ERROR_WOULD_BLOCK;
+    (void)s, (void)c;
+    *f = 1, *t = (int64_t)now_ns() - 5000000;
+    return atomic_load(&bluetooth) ? AAUDIO_OK : AAUDIO_ERROR_WOULD_BLOCK;
 }
 int32_t AAudioStream_getXRunCount(AAudioStream *s) { return s->xruns; }
 
@@ -134,6 +140,20 @@ int main(void)
         assert(atomic_load(&opened) == 1 && atomic_load(&frames_given) > 38000 && !atomic_load(&wrong_rate));
         audio_pause(a, true);
         sleep_ns(120000000);
+    }
+    atomic_store(&bluetooth, true);
+    for (int round = 0; round < 2; round++) {
+        atomic_store(&frames_given, 0);
+        audio_pause(a, false);
+        sleep_ns(5000000000);
+        fprintf(stderr, "bluetooth: %d frames in 5 s, %d opened, latency %d ms\n", atomic_load(&frames_given), atomic_load(&opened),
+                (int)(audio_latency_us(a) / 1000));
+        assert(atomic_load(&opened) == 1 && atomic_load(&frames_given) > 205000 && audio_latency_us(a) < 800000);
+        audio_pause(a, true);
+        sleep_ns(200000000);
+        int held = atomic_load(&frames_given);
+        sleep_ns(200000000);
+        assert(atomic_load(&frames_given) == held && atomic_load(&state_seen) == AAUDIO_STREAM_STATE_PAUSED);
     }
     audio_close(a);
     puts("ok");

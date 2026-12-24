@@ -226,6 +226,7 @@ static void test_drift(int seconds)
         // Beep i belongs to second i; the very first one starts with the picture.
         if (!seen[i * FPS]) continue;
         double off = ((double)beeps[i] - (double)seen[i * FPS]) / 1e6;
+        if (fabs(off) > 30) printf("beep %d: %.1f ms\n", i, off);
         worst = fmax(worst, fabs(off)), sum += off, used++;
     }
     printf("first picture after %d ms; %d beeps, sound minus picture: mean %.1f ms, worst %.1f ms; shown %d dropped %d underruns %d\n",
