@@ -19,7 +19,7 @@ typedef struct Ui Ui;
 
 // ---- pages ----
 typedef enum { PG_HOME, PG_SEARCH, PG_LIST, PG_LIBRARY, PG_SETTINGS, PG_WATCH, PG_KINDS } PageKind;
-enum { MAX_PAGES = 24, PAGE_ROWS = 2, PAGE_ITEMS = 600 };
+enum { MAX_PAGES = 24, PAGE_ROWS = 4, PAGE_ITEMS = 600 };
 typedef struct Page {
     PageKind kind;
     int tab;                       // library section
@@ -36,15 +36,25 @@ typedef struct Page {
 } Page;
 
 // ---- home feed ----
-enum { FEED_SOURCES = 10 };
+enum { FEED_SOURCES = 11 };
+enum { SRC_OTHER, SRC_SUB, SRC_BEST };   // SRC_BEST: like the video that was liked most
 typedef struct FeedSource {
     Str query;                     // in Feed.arena
     XKind kind;
+    int role;                      // SRC_*
     Items items;                   // arrived, not mixed in yet
     u64 ticket;
     int offset;
     bool done, failed;
 } FeedSource;
+enum { NEXT_LETTERS = 6 };
+typedef struct Suggest {           // see suggest.c
+    char text[512];                // what `words` are for
+    char seen[512], asked[512];
+    char *words[10];
+    int n;
+    u64 at, ticket;
+} Suggest;
 typedef struct Feed {
     Arena arena;
     FeedSource src[FEED_SOURCES];
@@ -52,6 +62,7 @@ typedef struct Feed {
     u64 since;
     bool started, fresh;           // fresh: the visible list came from these sources, not from the last run
     XError error;
+    Str seed;                      // title of the video SRC_BEST is about, in `arena`
 } Feed;
 
 // ---- video ----
@@ -242,6 +253,7 @@ struct Ui {
     u64 toast_until;
     bool clear_sure;               // "clear history" was pressed once
     Feed feed;
+    Suggest suggest;
     Watch w;
     u64 sleep_at;                  // the sleep timer pauses then, 0: off
     bool sleep_end;                // it waits for the end of this video
@@ -400,6 +412,10 @@ void menu_draw(Ui *ui);
 void menu_end(Ui *ui);
 
 // feed.c
+void suggest_update(Ui *ui);                    // suggest.c
+bool suggest_result(Ui *ui, const XResult *r);
+void suggest_clear(Suggest *s);
+int next_letters(Ui *ui, Str typed, const Str *offers, int n, Str out[NEXT_LETTERS]);
 void feed_update(Ui *ui);
 void feed_more(Ui *ui);
 void feed_restart(Ui *ui);
@@ -468,7 +484,7 @@ float rail_w(const Ui *ui);
 extern void (*const page_draw[PG_KINDS])(Ui *, Page *);
 
 // tv_keyboard.c
-float tv_keyboard(Ui *ui, float x, float y, Str offer);  // offer: taken when OK is held. Returns the width
+float tv_keyboard(Ui *ui, float x, float y, const Str *offers, int n_offers);  // offer: taken when OK is held. Returns the width
 bool tv_key(Ui *ui, const PipeEvent *e);       // keys that mean something else while the letters are up
 
 // complete.c: what the viewer may be typing, from searches, subscriptions and the titles known here. Best first;

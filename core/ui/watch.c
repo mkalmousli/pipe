@@ -295,7 +295,7 @@ void watch_related(Ui *ui)
     Watch *w = &ui->w;
     if (!ui->x || w->related_done || w->t_related || !w->video || looks_like_link(w->video->v.title) || !w->video->v.title.n)
         return;
-    w->t_related = extract_ask(ui->x, X_SEARCH, w->video->v.title.p, 0);
+    w->t_related = extract_ask(ui->x, X_RELATED, arena_fmt(&ui->frame, "%s\t%s", w->video->v.url.p, w->video->v.title.p), 0);
 }
 
 void watch_comments(Ui *ui)

@@ -147,6 +147,7 @@ static void presses(void *c)
         }
         char text[200] = "";
         size_t n = 0, all = strlen(wishes[w]);
+        bool guessed = false;   // the focus is on the row of guesses
         while (n < all) {
             Str offers[MAX_OFFERS];
             int k = complete(ui, str(text), NULL, offers);
@@ -155,7 +156,13 @@ static void presses(void *c)
                 strcat(text, " ");
                 helped++;
             } else {
-                helped += distance(ui, b, key_of(wishes[w][n]), true) + 1;
+                Str next[NEXT_LETTERS];
+                int m = next_letters(ui, str(text), offers, k, next), at = 0;
+                while (at < m && next[at].p[0] != wishes[w][n]) at++;
+                int direct = (guessed ? distance(ui, key_of('a'), key_of(wishes[w][n]), true) + 1 : distance(ui, b, key_of(wishes[w][n]), true)) + 1;
+                int row = at == m ? 99 : guessed ? at + 1 : distance(ui, b, key_of((char)('a' + at)), true) + 2;
+                helped += MIN(direct, row);
+                guessed = row < direct;
                 b = key_of(wishes[w][n]);
                 snprintf(text + n, sizeof text - n, "%c", wishes[w][n]);
             }
@@ -223,6 +230,38 @@ static void typing(void)
     stop_old();
 }
 
+// Suggestions of the site: guesses above the letters, and results for what is probably meant.
+static void guessing(void)
+{
+    void *c = start(NULL);
+    core->adopt(c, NULL);
+    settle(c, 700);
+    Ui *ui = ui_of(c);
+    key(c, PIPE_KEY_SEARCH);
+    settle(c, 200);
+    write_on_tv(c, "lof");
+    settle(c, 600);
+    assert(ui->suggest.n == 4 && on_screen(ui, id_at(ID("likely"), 0)));
+    focus_set(ui, id_at(ID("letter"), 0));
+    key(c, PIPE_KEY_UP);
+    assert(ui->focus == id_at(ID("likely"), 0));
+    key(c, PIPE_KEY_ENTER);
+    assert(!strcmp(ui->field.text, "lofi") && ui->focus == id_at(ID("likely"), 0));
+    key(c, PIPE_KEY_ENTER);   // a space
+    key(c, PIPE_KEY_ENTER);
+    assert(!strcmp(ui->field.text, "lofi h"));
+    settle(c, 1500);
+    assert(top(c)->live && !strcmp(top(c)->query, "lofi hip hop") && top(c)->items.n);
+    if (getenv("PICTURES")) {
+        u8 *p = grab();
+        dump("tv-search.ppm", p);
+        free(p);
+    }
+    c = swap_but(c, "guessing", (Rect){0});
+    core->destroy(c);
+    stop_old();
+}
+
 static void adjusting(void)
 {
     host.language = "de_AT.UTF-8";
@@ -280,6 +319,7 @@ int main(void)
     assert(core);
     around();
     typing();
+    guessing();
     adjusting();
     dir_remove(host.data_dir);
     dir_remove(host.cache_dir);

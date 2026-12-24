@@ -280,6 +280,16 @@ void state_json(Buf *b, Ui *ui)
     put_bool(b, "active", ui->field.active);
     put_str(b, "text", ui->field.text);
     buf_str(b, "}");
+    if (ui->suggest.n) {
+        buf_str(b, ",\"suggest\":{\"words\":[");
+        for (int i = 0; i < ui->suggest.n; i++) {
+            buf_str(b, i ? "," : "");
+            buf_json_str(b, str(ui->suggest.words[i]));
+        }
+        buf_str(b, "]");
+        put_str(b, "text", ui->suggest.text);
+        buf_str(b, "}");
+    }
     if (ui->menu.kind) {
         buf_fmt(b, ",\"menu\":{\"kind\":%d,\"place\":%d,\"x\":%lld,\"y\":%lld", (int)ui->menu.kind, ui->menu.place, fix(ui->menu.x),
                 fix(ui->menu.y));
@@ -366,6 +376,11 @@ void state_adopt(Ui *ui, Str json)
     ui->field.anchor = anchor;
     ui->field.shift = unfix(f, "shift");
     ui->field.active = json_bool(f, "active", false);
+    const J *said = json_get(o, "suggest"), *list = json_get(said, "words");
+    for (const J *e = list && list->kind == J_ARR ? list->child : NULL; e && ui->suggest.n < COUNT(ui->suggest.words); e = e->next)
+        if (e->kind == J_STR)
+            ui->suggest.words[ui->suggest.n++] = xstrdup(str_c(&a, e->str));
+    scopy(ui->suggest.text, sizeof ui->suggest.text, str_c(&a, json_str(said, "text")));
     const J *m = json_get(o, "menu");
     MenuKind kind = (MenuKind)CLAMP(json_int(m, "kind", 0), 0, MENU_KINDS - 1);
     Item *item = json_get(m, "item") ? item_parse(json_get(m, "item")) : NULL;

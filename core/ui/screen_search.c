@@ -1,18 +1,16 @@
 #include <math.h>
-#include <strings.h>
 
 #include "ui.h"
 
-static bool contains(const char *hay, const char *needle)
+static bool searched(const Store *s, Str text)
 {
-    size_t n = strlen(needle);
-    for (; n && *hay; hay++)
-        if (!strncasecmp(hay, needle, n))
+    for (int i = 0; i < s->n_searches; i++)
+        if (str_eq(str(s->searches[i]), text))
             return true;
-    return !n;
+    return false;
 }
 
-static bool row(Ui *ui, u64 id, Rect r, Icon ic, Str s, bool *removed)
+static bool row(Ui *ui, u64 id, Rect r, Icon ic, Str s, bool *second, Icon what)
 {
     u32 st = hit(ui, id, r, HIT_FOCUS | HIT_QUIET);
     float up = anim(ui, id, st & (HOT | HELD) ? 1 : 0, 100), cy = r.y + r.h / 2;
@@ -20,9 +18,39 @@ static bool row(Ui *ui, u64 id, Rect r, Icon ic, Str s, bool *removed)
         gfx_rect(ui->g, r, UX(10), with_alpha(ui->t->raised, up));
     draw_icon(ui, ic, r.x + UX(22), cy, UX(20), ui->t->text2);
     draw_line(ui, FONT_REGULAR, TS_BODY, r.x + UX(48), cy - text_h(ui, FONT_REGULAR, TS_BODY) / 2, r.w - UX(100), ui->t->text, s);
-    if (removed && icon_button(ui, id_at(id, 3), r.x + r.w - UX(24), cy, 36, IC_CLOSE, ui->t->text3, HIT_QUIET))
-        *removed = true;
+    if (second && icon_button(ui, id_at(id, 3), r.x + r.w - UX(24), cy, 36, what, ui->t->text3, HIT_QUIET))
+        *second = true;
     return st & CLICKED;
+}
+
+// Without a letter typed: channels that were watched, then the topics of the home page.
+static float ideas(Ui *ui, float x, float y, float w)
+{
+    const Store *s = &ui->store;
+    Str list[10];
+    int n = 0;
+    for (int i = 0; i < s->subs.n && n < 3; i++)
+        list[n++] = s->subs.v[i]->v.title;
+    for (int i = 0; i < s->history.n && n < 6; i++) {
+        Str name = s->history.v[i]->v.channel;
+        bool known = !name.n || store_hidden(s, &s->history.v[i]->v);
+        for (int k = 0; k < n; k++)
+            known |= str_eq(list[k], name);
+        if (!known)
+            list[n++] = name;
+    }
+    for (int i = 0; i < UI_TOPICS && n < COUNT(list); i++)
+        if (s->topics & (1u << i))
+            list[n++] = topic_name(ui->lang, i);
+    if (!n)
+        return 0;
+    float top = y, h = UX(48);
+    y += UX(16);
+    y += heading(ui, x, y, T(T_FOR_YOU)) + UX(8);
+    for (int i = 0; i < n; i++, y += h)
+        if (row(ui, id_at(ID("idea"), (u64)i), (Rect){x, y, w, h}, IC_SEARCH, list[i], NULL, IC_CLOSE))
+            do_search(ui, list[i]);
+    return y - top;
 }
 
 static float suggestions(Ui *ui, float x, float y, float w)
@@ -31,23 +59,36 @@ static float suggestions(Ui *ui, float x, float y, float w)
     float top = y, h = UX(48);
     Str typed = str_trim(str(ui->field.text));
     if (looks_like_link(typed)) {
-        if (row(ui, ID("link"), (Rect){x, y, w, h}, IC_LINK, T(T_OPEN_LINK), NULL))
+        if (row(ui, ID("link"), (Rect){x, y, w, h}, IC_LINK, T(T_OPEN_LINK), NULL, IC_CLOSE))
             open_link(ui, typed);
         y += h;
     } else if (typed.n) {
         Str label = fmt_fill(ui, T(T_SEARCH_FOR), typed);
-        if (row(ui, ID("go"), (Rect){x, y, w, h}, IC_SEARCH, label, NULL))
+        if (row(ui, ID("go"), (Rect){x, y, w, h}, IC_SEARCH, label, NULL, IC_CLOSE))
             do_search(ui, typed);
         y += h;
     }
     int shown = 0, removed = -1;
-    for (int i = 0; i < s->n_searches && shown < 12; i++) {
-        if (!contains(s->searches[i], ui->field.text))
+    Str offers[MAX_OFFERS];
+    int n = typed.n && !looks_like_link(typed) ? complete(ui, str(ui->field.text), NULL, offers) : 0;
+    for (int i = 0; i < n; i++) {
+        bool take = false;
+        if (str_eq(offers[i], typed))
             continue;
+        if (row(ui, id_at(ID("offer"), (u64)i), (Rect){x, y, w, h}, searched(s, offers[i]) ? IC_CLOCK : IC_SEARCH, offers[i], &take, IC_UP))
+            do_search(ui, offers[i]);
+        if (take) {   // into the box, to go on from there
+            field_set(&ui->field, offers[i]);
+            field_insert(&ui->field, S(" "));
+            ui_need(ui, 0);
+        }
+        y += h;
+    }
+    for (int i = 0; i < s->n_searches && shown < 8 && !typed.n; i++) {
         if (!shown++ && !typed.n)
             y += heading(ui, x, y, T(T_RECENT_SEARCHES)) + UX(8);
         bool gone = false;
-        if (row(ui, id_at(ID("recent"), (u64)i), (Rect){x, y, w, h}, IC_CLOCK, str(s->searches[i]), &gone))
+        if (row(ui, id_at(ID("recent"), (u64)i), (Rect){x, y, w, h}, IC_CLOCK, str(s->searches[i]), &gone, IC_CLOSE))
             do_search(ui, str(s->searches[i]));
         if (gone)
             removed = i;
@@ -55,6 +96,8 @@ static float suggestions(Ui *ui, float x, float y, float w)
     }
     if (removed >= 0)
         store_search_remove(&ui->store, removed);
+    if (!typed.n)
+        y += ideas(ui, x, y, w);
     if (y == top && !typed.n)
         message(ui, (Rect){x, y, w, UX(320)}, IC_SEARCH, T(T_SEARCH_START), T(T_SEARCH_START_TEXT), false);
     return y - top;
@@ -93,19 +136,19 @@ static float offers_list(Ui *ui, const Str *offers, int n, float x, float y, flo
     int group = ui->group;
     ui->group = GROUP_SUGGEST;
     if (looks_like_link(words)) {
-        if (row(ui, ID("link"), (Rect){x, y, w, h}, IC_LINK, T(T_OPEN_LINK), NULL))
+        if (row(ui, ID("link"), (Rect){x, y, w, h}, IC_LINK, T(T_OPEN_LINK), NULL, IC_CLOSE))
             open_link(ui, words);
         y += h;
     }
     for (int i = 0; i < n; i++, y += h)
-        if (row(ui, id_at(ID("offer"), (u64)i), (Rect){x, y, w, h}, IC_SEARCH, offers[i], NULL))
+        if (row(ui, id_at(ID("offer"), (u64)i), (Rect){x, y, w, h}, IC_SEARCH, offers[i], NULL, IC_CLOSE))
             do_search(ui, offers[i]);
     ui->group = group;
     return y > top ? y - top + UX(16) : 0;
 }
 
 // Looks the text up once nothing was typed for a moment. The pause is long enough not to ask for every letter.
-static void look_ahead(Ui *ui, Page *p)
+static void look_ahead(Ui *ui, Page *p, Str guess)
 {
     const u64 pause = UINT64_C(900000000);
     if (!ui->typed_at)
@@ -117,17 +160,19 @@ static void look_ahead(Ui *ui, Page *p)
     }
     ui->typed_at = 0;
     Str words = str_trim(str(ui->field.text));
+    if (words.n >= 3 && guess.n > words.n && ui->field.text[ui->field.len - 1] != ' ')
+        words = guess;   // the last word is not finished: show what it will probably become
     if (words.n >= 3 && !looks_like_link(words) && !str_eq(words, str(p->query)))
         live_search(ui, p, words);
 }
 
 static void tv_search(Ui *ui, Page *p)
 {
-    look_ahead(ui, p);
     Str offers[MAX_OFFERS], words = str_trim(str(ui->field.text));
     bool finished = p->query[0] && !p->live && str_eq(words, str(p->query));
     int n = finished ? 0 : complete(ui, str(ui->field.text), &p->items, offers);
-    float used = tv_keyboard(ui, ui->view.x + ui->pad, ui->view.y + UX(36), n ? offers[0] : S("")) + UX(32) + ui->pad;
+    look_ahead(ui, p, ui->suggest.n && n ? offers[0] : S(""));
+    float used = tv_keyboard(ui, ui->view.x + ui->pad, ui->view.y + UX(36), offers, n) + UX(32) + ui->pad;
     ui->view.x += used;
     ui->view.w -= used;
     ui->pad = UX(8);
@@ -138,9 +183,12 @@ static void tv_search(Ui *ui, Page *p)
         y += suggestions(ui, x, y, fminf(w, UX(640)));
     } else {
         if (!finished)
-            y += offers_list(ui, offers, p->query[0] ? MIN(n, 3) : n, x, y, fminf(w, UX(640)));
-        if (p->query[0])
+            y += offers_list(ui, offers, p->query[0] ? MIN(n, 4) : n, x, y, fminf(w, UX(640)));
+        if (p->query[0]) {
+            if (p->live && !str_eq(words, str(p->query)))
+                y += heading(ui, x, y, str(p->query)) + UX(14);
             results(ui, p, x, &y, w);
+        }
     }
     area_end(ui, y - top + UX(48));
 }

@@ -139,6 +139,15 @@ XResult *xr_parse(u64 ticket, XKind kind, const J *j)
         chapters(r, json_get(j, "chapters"));
         return r;
     }
+    if (kind == X_SUGGEST) {
+        const J *words = json_get(j, "words");
+        int count = length(words, 20);
+        r->words = arena_alloc(a, mul_size((size_t)count, sizeof(*r->words)));
+        for (const J *w = count ? words->child : NULL; w && r->n_words < count; w = w->next)
+            if (w->kind == J_STR && w->str.n && w->str.n < 400)
+                r->words[r->n_words++] = copy(a, w->str);
+        return r;
+    }
     const J *array = json_get(j, kind == X_COMMENTS ? "comments" : "items");
     int n = length(array, MAX_ITEMS);
     const J *e = n ? array->child : NULL;

@@ -76,6 +76,10 @@
     X(T_SLEEP_END, "When this video ends") \
     X(T_SLEPT, "Paused by the sleep timer") \
     X(T_N_MINUTES, "{} minute|{} minutes") \
+    X(T_NEW_VIDEOS, "New from your subscriptions") \
+    X(T_BECAUSE, "Because you watched “{}”") \
+    X(T_SUGGEST, "Search suggestions") \
+    X(T_SUGGEST_TEXT, "What you type is sent to YouTube, which answers with suggestions.") \
     X(T_NOW, "just now") \
     X(T_VOLUME, "Volume") \
     X(T_MINUTES_AGO, "{} minute ago|{} minutes ago") X(T_HOURS_AGO, "{} hour ago|{} hours ago") \

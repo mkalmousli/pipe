@@ -78,5 +78,13 @@ are. The player keeps its direction in every language: what it draws is between 
 
 ## What Home shows
 `taste.c` weighs channels and title words by how much of a video was watched, how long ago, and what was hidden.
-`feed.c` asks for more of the best liked, for subscriptions and topics, sorts by taste, age and views, keeps channels
+`feed.c` asks for what the site shows beside the best liked videos, for subscriptions, topics and the last search, sorts by taste, age and views, keeps channels
 apart, and leaves every sixth place to something the taste would not have chosen. All of it stays on the device.
+Videos found from two sides count more. New ones from subscriptions and those beside one liked video get rows of their
+own and are left out of the grid.
+
+## Search
+`complete.c` guesses from this device at once; `suggest.c` adds what the site suggests, asked after a pause of 140 ms and
+only while "Search suggestions" is on in the settings. On a TV the row above the letters holds the ones that probably
+follow (`next_letters`); after one of them the focus is on the next guess. Results appear for the likely meaning while
+the last word is unfinished.

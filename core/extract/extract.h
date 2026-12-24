@@ -6,7 +6,10 @@
 #include "../../abi/pipe_abi.h"
 #include "../net/http.h"
 
-typedef enum { X_SEARCH, X_LIST, X_RESOLVE, X_COMMENTS } XKind;
+typedef enum { X_SEARCH, X_LIST, X_RESOLVE, X_COMMENTS,
+               X_RELATED,      // asked with "address TAB title"
+               X_SUGGEST       // asked with "language TAB text"
+} XKind;
 typedef enum { XE_NONE, XE_OFFLINE, XE_UNAVAILABLE, XE_LOGIN, XE_BROKEN, XE_CANCELLED } XError;
 typedef struct XVideo {
     Str id, url, title, channel, channel_url, thumb, published;  // published: "2 days ago" or YYYY-MM-DD
@@ -28,6 +31,7 @@ typedef struct XResult {         // everything points into `arena`
     XCaption *captions; int n_captions;
     XChapter *chapters; int n_chapters;          // in order
     XComment *comments; int n_comments;
+    Str *words; int n_words;     // SUGGEST
     Arena arena;
 } XResult;
 typedef struct XStatus {

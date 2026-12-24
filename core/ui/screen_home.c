@@ -22,6 +22,17 @@ static float continue_row(Ui *ui, Page *p, float y)
     return y - top;
 }
 
+static float shelf(Ui *ui, Page *p, int row, u64 id, const Items *l, Str name, float y)
+{
+    if (!l->n)
+        return 0;
+    float top = y;
+    draw_line(ui, FONT_BOLD, TS_HEAD, ui->view.x + ui->pad, y, ui->view.w - 2 * ui->pad, ui->t->text, name);
+    y += text_h(ui, FONT_BOLD, TS_HEAD) + UX(16);
+    y += cards_row(ui, id, l, &p->rows[row], y, CARD_FEED) + UX(32);
+    return y - top;
+}
+
 // The topics are the mixer of this page: each one that is on adds its share.
 static float topics(Ui *ui, Page *p, float y, bool wrap)
 {
@@ -106,6 +117,8 @@ void home_page(Ui *ui, Page *p)
         return;
     }
     y += continue_row(ui, p, y);
+    y += shelf(ui, p, 2, ID("shelf-new"), &s->shelf_new, T(T_NEW_VIDEOS), y);
+    y += shelf(ui, p, 3, ID("shelf-like"), &s->shelf_like, fmt_fill(ui, T(T_BECAUSE), str(s->shelf_title)), y);
     y += heading(ui, x, y, T(T_FOR_YOU)) + UX(14);
     y = topics(ui, p, y, false) + UX(20);
     if (s->feed.n) {

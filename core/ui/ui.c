@@ -28,6 +28,7 @@ void ui_free(Ui *ui)
     menu_end(ui);
     watch_close(ui);
     feed_clear(ui);
+    suggest_clear(&ui->suggest);
     page_free(ui->nav_page);
     motion_free(ui);
     while (ui->n_pages)
@@ -86,7 +87,7 @@ void ui_error_text(XError e, TextId *title, TextId *text)
 static void take_answers(Ui *ui)
 {
     for (XResult *r; ui->x && (r = extract_poll(ui->x));) {
-        if (!page_result(ui, r) && !feed_result(ui, r))
+        if (!page_result(ui, r) && !feed_result(ui, r) && !suggest_result(ui, r))
             watch_result(ui, r);
         xresult_free(r);
     }
@@ -159,6 +160,7 @@ u64 ui_frame(Ui *ui, const PipeFrame *f)
         input_event(ui, &f->events[i]);
     }
     feed_update(ui);
+    suggest_update(ui);
     watch_update(ui);
     draw(ui);
     ui_need(ui, store_tick(&ui->store, ui->now));

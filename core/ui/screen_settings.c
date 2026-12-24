@@ -196,6 +196,10 @@ void settings_page(Ui *ui, Page *p)
         watch_quality(ui, ui->w.max_height);
     if (toggle(ui, &q, ID("set-autoplay"), T_AUTOPLAY, T_AUTOPLAY_TEXT, set->autoplay))
         changed = true, set->autoplay = !set->autoplay;
+    if (toggle(ui, &q, ID("set-suggest"), T_SUGGEST, T_SUGGEST_TEXT, set->suggest)) {
+        changed = true, set->suggest = !set->suggest;
+        suggest_clear(&ui->suggest);
+    }
     if (toggle(ui, &q, ID("set-captions"), T_CAPTIONS, T_CAPTIONS_TEXT, set->captions))
         changed = true, set->captions = !set->captions;
     group(ui, &q, T_LOOK);

@@ -230,14 +230,26 @@ int complete(Ui *ui, Str typed, const Items *results, Str out[MAX_OFFERS])
     const Store *st = &ui->store;
     for (int i = 0; i < st->n_searches; i++)
         whole(s, str(st->searches[i]), 1000 - 5 * i);
+    const Suggest *said = &ui->suggest;
+    bool exact = str_eq(str_trim(str(said->text)), str_trim(typed));   // then even one that is spelled differently
+    for (int i = 0; i < said->n; i++) {
+        size_t more;
+        Str w = str(said->words[i]);
+        if (begins(w, s->all, s->n_all, &more))
+            offer(s, w, 900 - 10 * i);
+        else if (exact)
+            offer(s, w, 600 - 10 * i);
+    }
     for (int i = 0; s->n_all >= 2 && i < st->subs.n; i++)
         whole(s, st->subs.v[i]->v.title, 500);
     for (int i = 0; i < UI_TOPICS; i++)
         whole(s, topic_name(ui->lang, i), 100);
-    titles(s, results, 16, false);
-    titles(s, &st->history, 10, true);
-    titles(s, &st->saved, 10, true);
-    titles(s, &st->feed, 6, false);
+    if (!exact || said->n < 3) {   // real phrases are better than words put together
+        titles(s, results, 16, false);
+        titles(s, &st->history, 10, true);
+        titles(s, &st->saved, 10, true);
+        titles(s, &st->feed, 6, false);
+    }
     qsort(s->found, (size_t)s->n, sizeof *s->found, better);
     int n = MIN(s->n, MAX_OFFERS);
     for (int i = 0; i < n; i++)

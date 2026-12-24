@@ -5,10 +5,11 @@
 #include "../../abi/pipe_abi.h"
 #include "item.h"
 
-enum { STORE_HISTORY = 400, STORE_SAVED = 1000, STORE_SUBS = 500, STORE_SEARCHES = 30, STORE_FEED = 60, STORE_HIDDEN = 300, STORE_QUEUE = 100 };
+enum { STORE_HISTORY = 400, STORE_SAVED = 1000, STORE_SUBS = 500, STORE_SEARCHES = 30, STORE_FEED = 60, STORE_HIDDEN = 300, STORE_QUEUE = 100, STORE_SHELF = 14 };
 typedef struct Settings {
     int max_height;            // 0 automatic
     bool light, captions, autoplay, saver, muted;
+    bool suggest;              // what is typed goes to the site, which answers with suggestions
     float volume;              // 0..1
     char caption_lang[24];     // the language chosen last
     char language[8];          // of the texts, "" that of the system
@@ -21,6 +22,8 @@ typedef struct Store {
     Items hidden;                 // not to be suggested; is_list: a whole channel
     Items queue;                  // plays before anything else, first one first
     Items feed;                   // shown at once at the next start
+    Items shelf_new, shelf_like;  // rows of the home page: from subscriptions, and like one video
+    char *shelf_title;            // of that video, owned, or NULL
     i64 feed_at;
     char *searches[STORE_SEARCHES];
     int n_searches;
@@ -47,6 +50,7 @@ const Item *store_history(const Store *s, Str key);
 void store_hide(Store *s, const XVideo *v, bool channel);     // and takes it out of the feed
 bool store_hidden(const Store *s, const XVideo *v);
 void store_queue(Store *s, const Item *it, bool next);       // next: before the others
+void store_shelf_clear(Store *s);
 void store_unqueue(Store *s, Str key);
 bool store_toggle_saved(Store *s, const Item *it);          // true: now saved
 bool store_toggle_sub(Store *s, const XVideo *v);           // by v->channel_url; true: now subscribed

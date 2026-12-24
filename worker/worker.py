@@ -29,6 +29,7 @@ SESSION_S = 900           # how long an open list or a resolved video is remembe
 PROBE_VIDEOS = ('aqz-KE-bpKQ', 'jNQXAC9IVRw', 'dQw4w9WgXcQ')
 YOUTUBE = re.compile(r'https?://(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)(?:[/?#]|$)', re.I)
 WATCH = 'https://www.youtube.com/watch?v='
+SUGGEST = 'https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&'
 
 
 class Cancelled(BaseException):
@@ -458,6 +459,8 @@ class Site:
         self.pool = collections.defaultdict(list)
         self.titles = collections.OrderedDict()      # YouTube id -> title, for the related videos
         self.lists = collections.OrderedDict()
+        self.nearby = collections.OrderedDict()      # YouTube id -> videos beside it, and how to get more
+        self.words = collections.OrderedDict()       # what was suggested lately
         self.comments = collections.OrderedDict()
         self.running = {}
         self.full = threading.BoundedSemaphore(MAX_FULL)
@@ -667,6 +670,67 @@ class Site:
                         raise                          # else: only shorts or streams, take the front page
         return self.page(url, offset, count)
 
+    def near(self, url, title, offset, count):
+        """What the site itself shows beside a video. Where that is unknown, a search for its title comes close."""
+        if YOUTUBE.match(url or ''):
+            parts = urllib.parse.urlsplit(url)
+            found = re.search(r'(?:^|[?&/]|v=)([\w-]{11})(?:$|[?&/])', parts.path + '?' + parts.query)
+            try:
+                if found:
+                    answer = self.beside(found[1], offset, count)
+                    if answer['items'] or offset:
+                        return answer
+            except Exception as e:
+                if classify(e)[0] in ('offline', 'login'):
+                    raise
+                log(f'nothing beside this video: {type(e).__name__}: {e}')
+        answer = self.search(title, offset, count)
+        answer['items'] = [v for v in answer['items'] if v['url'] != url]
+        return answer
+
+    def beside(self, video_id, offset, count):
+        with self.lock:
+            entry = self.nearby.get(video_id)
+        if not entry or (not offset and time.time() - entry['at'] > SESSION_S):
+            entry = {'items': [], 'token': '', 'at': time.time()}
+        rounds = 0
+        while len(entry['items']) < offset + count and entry['token'] is not None and rounds < 2:
+            rounds += 1
+            checkpoint()
+            ydl = self.borrow('list')
+            ie = ydl.get_info_extractor('YoutubeTab')
+            ie.initialize()
+            page = ie._call_api('next', {'continuation': entry['token']} if entry['token'] else {'videoId': video_id}, video_id)
+            self.give_back('list', ydl)
+            items, entry = list(entry['items']), dict(entry)
+            entry['token'] = beside_items(page, items, video_id)
+            entry['items'] = items
+        self.remember(self.nearby, video_id, entry, 40)
+        return {'items': entry['items'][offset:offset + count],
+                'more': len(entry['items']) > offset + count or entry['token'] is not None}
+
+    def suggest(self, query, lang):
+        """Empty when anything goes wrong: nobody waits for this."""
+        query = text(query, 100)
+        lang = lang if re.fullmatch(r'[a-z]{2}', str(lang)) else 'en'
+        if not query:
+            return {'words': []}
+        with self.lock:
+            known = self.words.get((lang, query))
+        if known is None:
+            try:
+                ydl = self.borrow('suggest')
+                with ydl.urlopen(SUGGEST + urllib.parse.urlencode({'hl': lang, 'q': query})) as r:
+                    kind = r.headers.get_content_charset() or 'utf-8'
+                    answer = json.loads(r.read(MAX_LINE).decode(kind, 'replace'))
+                self.give_back('suggest', ydl)
+                known = [text(w, 100) for w in answer[1] if isinstance(w, str) and w.strip()][:10]
+            except Exception as e:
+                log(f'no suggestions: {type(e).__name__}')     # what was typed stays out of the log
+                return {'words': []}
+            self.remember(self.words, (lang, query), known, 200)
+        return {'words': known}
+
     def related(self, url, mix, video_id, offset, count):
         """YouTube makes a mix only for music. For everything else, a search for the title comes close."""
         def others(answer):
@@ -859,6 +923,62 @@ class OpenList:
         return page, bool(page) and (len(self.items) > offset + count or not self.ended) and want < MAX_ENTRIES
 
 
+def find_all(tree, name, out):
+    if isinstance(tree, dict):
+        for key, value in tree.items():
+            if key == name:
+                out.append(value)
+            else:
+                find_all(value, name, out)
+    elif isinstance(tree, list):
+        for value in tree:
+            find_all(value, name, out)
+    return out
+
+
+def beside_items(page, items, video_id):
+    """Adds the videos of an answer about what is beside a video to `items`; returns how to go on, or None."""
+    try:
+        part = page['contents']['twoColumnWatchNextResults']['secondaryResults']
+    except (KeyError, TypeError):
+        part = page.get('onResponseReceivedEndpoints')
+    have = {video_id, *(v['id'] for v in items)}
+    for box in find_all(part, 'lockupViewModel', []):
+        ident = box.get('contentId')
+        if box.get('contentType') != 'LOCKUP_CONTENT_TYPE_VIDEO' or not isinstance(ident, str) or ident in have:
+            continue
+        have.add(ident)
+        data = (box.get('metadata') or {}).get('lockupMetadataViewModel') or {}
+        rows = find_all(data, 'metadataParts', [])
+        parts = [p for row in rows for p in row if isinstance(p, dict)]
+        said = [text(p.get('accessibilityLabel') or (p.get('text') or {}).get('content')) for p in parts]
+        badges = [text(b.get('text')) for b in find_all(box, 'thumbnailBadgeViewModel', [])]
+        clock = next((b for b in badges if re.fullmatch(r'\d+(:\d\d){1,2}', b)), '')
+        channel = next((b['browseId'] for b in find_all(data, 'browseEndpoint', [])
+                        if str(b.get('browseId')).startswith('UC')), '')
+        views = next((counted(s) for s in said if re.search(r'\d.* (views?|watching)$', s)), -1)
+        items.append({
+            'id': ident, 'url': WATCH + ident, 'title': text((data.get('title') or {}).get('content')),
+            'channel': said[0] if said else '',
+            'channel_url': f'https://www.youtube.com/channel/{channel}' if channel else '',
+            'thumb': f'https://i.ytimg.com/vi/{ident}/hqdefault.jpg',
+            'published': next((s for s in said if re.fullmatch(r'\d+ \w+ ago', s)), ''),
+            'duration': sum(int(n) * 60 ** i for i, n in enumerate(reversed(clock.split(':')))) if clock else -1,
+            'views': views, 'live': any(b.upper() == 'LIVE' for b in badges), 'is_list': False})
+    tokens = [t for c in find_all(part, 'continuationItemRenderer', []) for t in find_all(c, 'token', []) if isinstance(t, str)]
+    return tokens[-1] if tokens else None
+
+
+def counted(words):
+    """'167 thousand views', '1.2M views' -> a number, -1 unknown"""
+    m = re.match(r'([\d.,]+)\s*(thousand|million|billion|[KMB])?', words)
+    unit = {'t': 1e3, 'k': 1e3, 'm': 1e6, 'b': 1e9}.get((m[2] or ' ')[0].lower(), 1) if m else 0
+    try:
+        return int(float(m[1].replace(',', '')) * unit)
+    except (TypeError, ValueError):
+        return -1
+
+
 # ---- the server ----
 
 class Server:
@@ -867,9 +987,11 @@ class Server:
         self.lock = threading.Lock()
         self.jobs = {}
         self.queue = queue.SimpleQueue()
+        self.quick = queue.SimpleQueue()                       # suggestions do not wait behind videos
         threading.stack_size(1 << 20 if sys.platform != 'darwin' else 0)
         for _ in range(MAX_JOBS):
             threading.Thread(target=self.work, daemon=True).start()
+        threading.Thread(target=self.work, args=(self.quick,), daemon=True).start()
 
     def answer(self, job, message):
         """Exactly one answer per request: whoever removes the job may speak."""
@@ -879,9 +1001,10 @@ class Server:
             del self.jobs[job.id]
         self.out.send({'id': job.id, **message})
 
-    def work(self):
+    def work(self, source=None):
+        source = source or self.queue
         while True:
-            job = self.queue.get()
+            job = source.get()
             if job.cancelled.is_set():
                 continue
             current.job = job
@@ -912,6 +1035,10 @@ class Server:
             return site.resolve(r.get('url'), r.get('stage'))
         if op == 'comments':
             return site.comment_page(r.get('url'), offset, count)
+        if op == 'related':
+            return site.near(r.get('url'), r.get('title'), offset, count)
+        if op == 'suggest':
+            return site.suggest(r.get('q'), r.get('lang'))
         if op == 'probe':
             return site.probe()
         raise Failure('unavailable', 'Unknown request.')
@@ -939,7 +1066,7 @@ class Server:
                 log('ignored a request with an id that is in use')
                 return
             self.jobs[ident] = job
-        self.queue.put(job)
+        (self.quick if request.get('op') == 'suggest' else self.queue).put(job)
 
 
 def limit_memory():

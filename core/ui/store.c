@@ -9,7 +9,7 @@
 
 void store_init(Store *s)
 {
-    *s = (Store){.set = {.captions = false, .autoplay = true, .volume = 1}};
+    *s = (Store){.set = {.captions = false, .autoplay = true, .suggest = true, .volume = 1}};
 }
 
 void store_changed(Store *s)
@@ -34,10 +34,12 @@ void store_json(Buf *b, const Store *s)
 {
     const Settings *t = &s->set;
     buf_fmt(b, "{\"version\":1,\"settings\":{\"max_height\":%d,\"light\":%s,\"captions\":%s,\"autoplay\":%s,"
-               "\"saver\":%s,\"muted\":%s,\"volume\":%d,\"caption_lang\":",
+               "\"saver\":%s,\"muted\":%s,\"volume\":%d,\"suggest\":",
             t->max_height, t->light ? "true" : "false", t->captions ? "true" : "false",
             t->autoplay ? "true" : "false", t->saver ? "true" : "false", t->muted ? "true" : "false",
             (int)lroundf(t->volume * 1000));
+    buf_str(b, t->suggest ? "true" : "false");
+    buf_str(b, ",\"caption_lang\":");
     buf_json_str(b, str(t->caption_lang));
     buf_str(b, ",\"language\":");
     buf_json_str(b, str(t->language));
@@ -62,9 +64,23 @@ void store_json(Buf *b, const Store *s)
     items_json(b, &s->queue, STORE_QUEUE);
     buf_str(b, ",\"searches\":");
     searches_json(b, s);
+    buf_str(b, ",\"shelf_new\":");
+    items_json(b, &s->shelf_new, STORE_SHELF);
+    buf_str(b, ",\"shelf_like\":");
+    items_json(b, &s->shelf_like, STORE_SHELF);
+    buf_str(b, ",\"shelf_title\":");
+    buf_json_str(b, str(s->shelf_title));
     buf_fmt(b, ",\"feed_at\":%lld,\"feed\":", (long long)s->feed_at);
     items_json(b, &s->feed, STORE_FEED);
     buf_str(b, "}");
+}
+
+void store_shelf_clear(Store *s)
+{
+    items_clear(&s->shelf_new);
+    items_clear(&s->shelf_like);
+    free(s->shelf_title);
+    s->shelf_title = NULL;
 }
 
 static void clear(Store *s)
@@ -75,6 +91,7 @@ static void clear(Store *s)
     items_clear(&s->feed);
     items_clear(&s->hidden);
     items_clear(&s->queue);
+    store_shelf_clear(s);
     while (s->n_searches)
         free(s->searches[--s->n_searches]);
 }
@@ -83,12 +100,13 @@ void store_parse(Store *s, const J *o)
 {
     clear(s);
     const J *t = json_get(o, "settings");
-    Settings def = {.autoplay = true, .volume = 1}, *set = &s->set;
+    Settings def = {.autoplay = true, .suggest = true, .volume = 1}, *set = &s->set;
     *set = def;
     set->max_height = (int)CLAMP(json_int(t, "max_height", 0), 0, 4320);
     set->light = json_bool(t, "light", def.light);
     set->captions = json_bool(t, "captions", def.captions);
     set->autoplay = json_bool(t, "autoplay", def.autoplay);
+    set->suggest = json_bool(t, "suggest", def.suggest);
     set->saver = json_bool(t, "saver", def.saver);
     set->muted = json_bool(t, "muted", def.muted);
     set->volume = (float)CLAMP(json_int(t, "volume", 1000), 0, 1000) / 1000;
@@ -108,6 +126,10 @@ void store_parse(Store *s, const J *o)
     items_parse(&s->hidden, json_get(o, "hidden"), STORE_HIDDEN);
     items_parse(&s->queue, json_get(o, "queue"), STORE_QUEUE);
     items_parse(&s->feed, json_get(o, "feed"), STORE_FEED);
+    items_parse(&s->shelf_new, json_get(o, "shelf_new"), STORE_SHELF);
+    items_parse(&s->shelf_like, json_get(o, "shelf_like"), STORE_SHELF);
+    if (json_str(o, "shelf_title").n)
+        s->shelf_title = xstrdup(str_c(&a, json_str(o, "shelf_title")));
     s->feed_at = MAX(json_int(o, "feed_at", 0), 0);
     const J *searches = json_get(o, "searches");
     for (const J *e = searches && searches->kind == J_ARR ? searches->child : NULL;
@@ -169,9 +191,11 @@ void store_hide(Store *s, const XVideo *v, bool channel)
     it->at = wall_s();
     items_insert(&s->hidden, 0, it);
     items_trim(&s->hidden, STORE_HIDDEN);
-    for (int i = s->feed.n - 1; i >= 0; i--)
-        if (store_hidden(s, &s->feed.v[i]->v))
-            items_remove(&s->feed, i);
+    Items *const lists[] = {&s->feed, &s->shelf_new, &s->shelf_like};
+    for (int k = 0; k < COUNT(lists); k++)
+        for (int i = lists[k]->n - 1; i >= 0; i--)
+            if (store_hidden(s, &lists[k]->v[i]->v))
+                items_remove(lists[k], i);
     store_changed(s);
 }
 
@@ -271,6 +295,7 @@ void store_searched(Store *s, Str text)
 
 void store_clear_history(Store *s)
 {
+    store_shelf_clear(s);
     items_clear(&s->history);
     items_clear(&s->hidden);
     while (s->n_searches)

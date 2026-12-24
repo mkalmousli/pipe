@@ -250,6 +250,43 @@ static void evening(void)
     assert(!ui()->store.queue.n);
 }
 
+// Rows of their own for the subscriptions and for what goes with a video that was liked.
+static void shelves(void)
+{
+    while (ui()->n_pages > 1) {
+        nav_back(ui(), false);
+        settle(c, 700);
+    }
+    watch_close(ui());
+    Store *s = &ui()->store;
+    Item *liked = item_dup(s->feed.v[1]);
+    liked->v.duration_s = 100;
+    store_watched(s, liked, 100000000);
+    free(liked);
+    store_toggle_sub(s, &s->feed.v[2]->v);
+    feed_restart(ui());
+    settle(c, 2500);
+    assert(s->shelf_like.n >= 4 && s->shelf_title && s->shelf_new.n >= 4);
+    for (int i = 0; i < s->feed.n; i++) {
+        Str key = item_key(&s->feed.v[i]->v);
+        assert(items_find(&s->shelf_like, key) < 0 && items_find(&s->shelf_new, key) < 0 && !store_history(s, key));
+    }
+    drop_live(ui());
+    picture("shelves");
+    nav_tab(ui(), PG_SEARCH);
+    settle(c, 700);
+    picture("search-empty");
+    field_activate(ui(), true);
+    field_set(&ui()->field, S("lofi"));
+    settle(c, 900);
+    assert(ui()->suggest.n == 4);
+    picture("search-typing");
+    field_set(&ui()->field, S(""));
+    field_activate(ui(), false);
+    nav_tab(ui(), PG_HOME);
+    settle(c, 700);
+}
+
 // Arabic runs from right to left, but time in a video does not.
 static void arabic(void)
 {
@@ -356,6 +393,7 @@ int main(void)
         settle(c, 700);
     }
     evening();
+    shelves();
     arabic();
     watch_pause(ui(), true);
     settle(c, 600);

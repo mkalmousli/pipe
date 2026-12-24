@@ -204,6 +204,13 @@ XResult *extract_poll(Extract *x)
             r->error = XE_BROKEN;
         } else if (j->kind == X_RESOLVE) {
             fake_resolve(r, j->query);
+        } else if (j->kind == X_SUGGEST) {
+            static const char *const known[] = {"lofi hip hop", "lofi house", "lofi hip hop radio", "lofi guitar"};
+            const char *typed = strchr(j->query, '\t');
+            r->words = arena_alloc(&r->arena, sizeof(Str) * COUNT(known));
+            for (int k = 0; typed && k < COUNT(known); k++)
+                if (!strncmp(known[k], typed + 1, strlen(typed + 1)))
+                    r->words[r->n_words++] = str(known[k]);
         } else if (j->kind == X_COMMENTS) {
             fake_comments(r, j->offset);
         } else {

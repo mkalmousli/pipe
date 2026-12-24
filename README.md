@@ -23,6 +23,7 @@
 - **Plays** YouTube, the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports, and direct HLS and MP4 links such as
   Cloudflare Stream.
 - **No account.** Subscriptions, history and saved videos stay in a file on your device.
+- **Search suggestions** come from YouTube while you type; one switch in the settings turns that off.
 - **One interface** for mouse, touch and remote control.
 - **Made for a remote.** Suggestions and results appear while you type, holding OK takes a suggestion, and each setting
   changes with left and right.

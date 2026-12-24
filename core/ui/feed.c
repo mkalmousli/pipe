@@ -9,7 +9,7 @@
 #define PATIENCE_NS UINT64_C(4000000000)
 enum { STALE_S = 1800 };
 
-static void add_source(Ui *ui, XKind kind, Str query)
+static void add_source(Ui *ui, XKind kind, int role, Str query)
 {
     Feed *f = &ui->feed;
     if (f->n == FEED_SOURCES || !query.n)
@@ -17,7 +17,7 @@ static void add_source(Ui *ui, XKind kind, Str query)
     for (int i = 0; i < f->n; i++)
         if (str_eq(f->src[i].query, query))
             return;
-    f->src[f->n++] = (FeedSource){.kind = kind, .query = str_dup(&f->arena, query)};
+    f->src[f->n++] = (FeedSource){.kind = kind, .role = role, .query = str_dup(&f->arena, query)};
 }
 
 void feed_clear(Ui *ui)
@@ -60,6 +60,11 @@ static int liked(Ui *ui, const Item **out, int max)
     return n;
 }
 
+static Str beside(Ui *ui, const Item *it)
+{
+    return str(arena_fmt(&ui->frame, "%s\t%s", it->v.url.p, it->v.title.p));
+}
+
 static void start(Ui *ui)
 {
     feed_clear(ui);
@@ -74,25 +79,29 @@ static void start(Ui *ui)
         if (best < 0 || taste_channel(taste, &s->subs.v[i]->v) > taste_channel(taste, &s->subs.v[best]->v))
             best = i;
     if (best >= 0)
-        add_source(ui, X_LIST, s->subs.v[best]->v.url);
+        add_source(ui, X_LIST, SRC_SUB, s->subs.v[best]->v.url);
     for (int i = 0; i < MIN(s->subs.n, 3); i++)
-        add_source(ui, X_LIST, s->subs.v[(turn + i) % s->subs.n]->v.url);
+        add_source(ui, X_LIST, SRC_SUB, s->subs.v[(turn + i) % s->subs.n]->v.url);
     const Item *seed[12];
     int seeds = liked(ui, seed, COUNT(seed)), lists = f->n;
-    if (seeds) {
-        add_source(ui, X_SEARCH, seed[0]->v.title);
-        for (int i = 0; i < MIN(seeds - 1, 2); i++)
-            add_source(ui, X_SEARCH, seed[1 + (turn + i) % (seeds - 1)]->v.title);
+    if (seeds) {   // the site's own idea of what goes with them
+        int top = turn % MIN(seeds, 3);   // another one of the best each time
+        f->seed = str_dup(&f->arena, seed[top]->v.title);
+        add_source(ui, X_RELATED, SRC_BEST, beside(ui, seed[top]));
+        for (int i = 1; i < MIN(seeds, 4); i++)
+            add_source(ui, X_RELATED, SRC_OTHER, beside(ui, seed[(top + i) % seeds]));
     }
-    for (int i = 0; i < seeds && f->n - lists < 4; i++)   // a channel seen often, though not subscribed to
+    if (s->n_searches)
+        add_source(ui, X_SEARCH, SRC_OTHER, str(s->searches[0]));
+    for (int i = 0; i < seeds && f->n - lists < 6; i++)   // a channel seen often, though not subscribed to
         if (seed[i]->v.channel_url.n && taste_channel(taste, &seed[i]->v) > 1.2f) {
-            add_source(ui, X_LIST, seed[i]->v.channel_url);
+            add_source(ui, X_LIST, SRC_OTHER, seed[i]->v.channel_url);
             break;
         }
     for (int i = 0; i < UI_TOPICS; i++) {
         int topic = (turn + i) % UI_TOPICS;
         if (s->topics & (1u << topic))
-            add_source(ui, X_SEARCH, topic_query(ui->lang, topic));
+            add_source(ui, X_SEARCH, SRC_OTHER, topic_query(ui->lang, topic));
     }
     for (int i = 0; i < f->n; i++)
         f->src[i].ticket = extract_ask(ui->x, f->src[i].kind, f->src[i].query.p, 0);
@@ -119,6 +128,11 @@ static bool wanted(const Ui *ui, const Item *it)
     return !store_history(&ui->store, item_key(&it->v)) && !store_hidden(&ui->store, &it->v);
 }
 
+static bool on_shelf(const Store *s, const XVideo *v)
+{
+    return items_find(&s->shelf_new, item_key(v)) >= 0 || items_find(&s->shelf_like, item_key(v)) >= 0;
+}
+
 // How good this one is as the next in the list, after what is there already.
 static float worth(const Pick *p, const Items *out, const int *used, bool discover)
 {
@@ -127,6 +141,39 @@ static float worth(const Pick *p, const Items *out, const int *used, bool discov
         if (p->it->v.channel.n && str_eq(out->v[i]->v.channel, p->it->v.channel))
             w -= i >= out->n - 2 ? 2.5f : 0.9f;
     return w;
+}
+
+// A row of its own for what is new in the subscriptions, and one for what goes with a video that was liked.
+static void shelves(Ui *ui)
+{
+    Feed *f = &ui->feed;
+    Store *s = &ui->store;
+    i64 now = wall_s();
+    store_shelf_clear(s);
+    for (int i = 0; i < f->n; i++) {
+        FeedSource *src = &f->src[i];
+        Items *to = src->role == SRC_SUB ? &s->shelf_new : &s->shelf_like;
+        for (int k = 0; src->role && k < src->items.n; k++) {
+            const Item *it = src->items.v[k];
+            i64 days = published_days(it->v.published, now);
+            if (!wanted(ui, it) || it->v.is_list || (src->role == SRC_SUB && (days < 0 || days > 21)))
+                continue;
+            int at = 0;
+            while (at < to->n && (src->role == SRC_BEST || published_days(to->v[at]->v.published, now) <= days))
+                at++;
+            if (items_find(to, item_key(&it->v)) < 0)
+                items_insert(to, at, item_dup(it));
+        }
+    }
+    enum { LEAST = 4 };
+    if (s->shelf_new.n < LEAST)
+        items_clear(&s->shelf_new);
+    if (s->shelf_like.n < LEAST)
+        items_clear(&s->shelf_like);
+    items_trim(&s->shelf_new, STORE_SHELF);
+    items_trim(&s->shelf_like, STORE_SHELF);
+    if (s->shelf_like.n)
+        s->shelf_title = xstrdup(str_c(&ui->frame, f->seed));
 }
 
 // Takes everything that arrived and puts the best first, but never one channel or one source in a row. Every sixth
@@ -143,6 +190,7 @@ static void mix(Ui *ui)
     if (!f->fresh) {
         old = *out;
         *out = (Items){0};
+        shelves(ui);
     }
     f->fresh = true;
     i64 now = wall_s();
@@ -153,6 +201,14 @@ static void mix(Ui *ui)
         Items *from = &f->src[i].items;
         for (int k = 0; k < from->n; k++) {
             const XVideo *v = &from->v[k]->v;
+            int twin = 0;
+            while (twin < n && !str_eq(item_key(&pick[twin].it->v), item_key(v)))
+                twin++;
+            if (twin < n) {   // found from two sides: more likely to be right
+                pick[twin].merit += 0.5f;
+                free(from->v[k]);
+                continue;
+            }
             int before = items_find(&old, item_key(v));   // seen on top of the last list and not opened
             float taste_of = 0.7f * taste_channel(taste, v) + 1.1f * taste_words(taste, v->title);
             pick[n++] = (Pick){from->v[k], taste_of, video_merit(v, now) - 0.02f * (float)k - (before >= 0 && before < 12 ? 0.8f : 0), i};
@@ -171,7 +227,7 @@ static void mix(Ui *ui)
         }
         Pick p = pick[best];
         pick[best] = pick[--n];
-        if (out->n >= PAGE_ITEMS || items_find(out, item_key(&p.it->v)) >= 0 || !wanted(ui, p.it)) {
+        if (out->n >= PAGE_ITEMS || items_find(out, item_key(&p.it->v)) >= 0 || on_shelf(&ui->store, &p.it->v) || !wanted(ui, p.it)) {
             free(p.it);
         } else {
             used[p.src]++;
@@ -195,6 +251,7 @@ void feed_update(Ui *ui)
             start(ui);
         else if (!material && s->feed.n) {
             items_clear(&s->feed);
+            store_shelf_clear(s);
             store_changed(s);
         }
         return;

@@ -193,6 +193,24 @@ def units():
     check(w.thumb({'thumbnails': thumbs}) == 'https://i/b.jpg')
 
 
+def beside():
+    def box(ident, *said, clock='1:02:03', kind='VIDEO'):
+        return {'lockupViewModel': {'contentId': ident, 'contentType': 'LOCKUP_CONTENT_TYPE_' + kind, 'contentImage': [
+            {'thumbnailBadgeViewModel': {'text': clock}}], 'metadata': {'lockupMetadataViewModel': {'title': {'content': 'T ' + ident},
+            'image': {'browseEndpoint': {'browseId': 'UCx'}}, 'rows': [{'metadataParts': [
+                {'text': {'content': 'x'}, 'accessibilityLabel': s} for s in said]}]}}}}
+    more = {'continuationItemRenderer': {'continuationCommand': {'token': 'next'}}}
+    page = {'contents': {'twoColumnWatchNextResults': {'secondaryResults': [box('a', 'Channel', '167 thousand views', '4 days ago'),
+            box('me'), box('p', kind='PLAYLIST'), box('a'), box('b', 'C2', '1.2M views', clock='LIVE'), {'lockupViewModel': {'contentId': 5}}, more]}}}
+    items = []
+    check(w.beside_items(page, items, 'me') == 'next' and [v['id'] for v in items] == ['a', 'b'], items)
+    a, b = items
+    check(a['duration'] == 3723 and a['views'] == 167000 and a['published'] == '4 days ago' and a['channel'] == 'Channel', a)
+    check(b['live'] and b['duration'] == -1 and b['views'] == 1200000, b)
+    check(w.beside_items({}, items, 'me') is None and w.beside_items({'contents': None}, [], 'me') is None)
+    check(w.beside_items({'onResponseReceivedEndpoints': [box('a'), box('c')]}, items, 'me') is None and len(items) == 3, items)
+
+
 def protocol(folder):
     old, other = folder / 'cache' / '2020.01.01', folder / 'cache' / 'images'
     for d in (old, other):
@@ -295,6 +313,9 @@ def damage(folder):
 
 
 units()
+
+
+beside()
 for test in (protocol, damage):
     with tempfile.TemporaryDirectory(prefix='pipe-worker-') as d:
         test(pathlib.Path(d))
