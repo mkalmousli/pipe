@@ -250,6 +250,53 @@ static void evening(void)
     assert(!ui()->store.queue.n);
 }
 
+// Arabic runs from right to left, but time in a video does not.
+static void arabic(void)
+{
+    while (ui()->n_pages > 1) {
+        nav_back(ui(), false);
+        settle(c, 700);
+    }
+    scopy(ui()->store.set.language, sizeof ui()->store.set.language, "ar");
+    settle(c, 500);
+    assert(ui()->mirror);
+    picture("ar-home");
+    tap(720 - 90, 1450);   // the first tab is on the right
+    settle(c, 500);
+    assert(top_kind() == PG_HOME);
+    tap(90, 1450);
+    settle(c, 700);
+    assert(top_kind() == PG_SETTINGS);
+    picture("ar-settings");
+    tap(720 - 90, 1450);
+    settle(c, 700);
+    watch_open(ui(), ui()->store.feed.v[0]);
+    nav_push(ui(), page_new(PG_WATCH, ""));
+    settle(c, 1500);
+    if (ui()->w.paused) watch_pause(ui(), false);
+    watch_seek(ui(), 60000000);
+    settle(c, 3300);
+    i64 from = watch_position(ui());
+    drag(200, 130, 500, 130, 10, false);   // to the right is still onwards
+    assert(ui()->w.scrub_us > from + 5000000);
+    finger(PIPE_EV_POINTER_UP, 500, 130);
+    settle(c, 300);
+    watch_controls(ui());
+    settle(c, 400);
+    picture("ar-watch");
+    const Hit *full = NULL;
+    for (int i = 0; i < ui()->n_hits; i++)
+        if (ui()->hits[i].id == ID("full")) full = &ui()->hits[i];
+    assert(full && full->r.x < 200);   // counted from the right: the button is at the right edge
+    tap(720 - full->r.x - full->r.w / 2, full->r.y + full->r.h / 2);
+    settle(c, 700);
+    assert(ui()->w.immersive);
+    watch_immersive(ui(), false);
+    ui()->store.set.language[0] = 0;
+    settle(c, 700);
+    assert(!ui()->mirror);
+}
+
 static void nonsense(void)
 {
     u32 seed = 7;
@@ -309,6 +356,7 @@ int main(void)
         settle(c, 700);
     }
     evening();
+    arabic();
     watch_pause(ui(), true);
     settle(c, 600);
     c = swap_but(c, "phone", (Rect){0, 870, 720, 530});   // thumbnails that were seen larger before

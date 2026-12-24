@@ -14,6 +14,7 @@ u32 hit(Ui *ui, u64 id, Rect r, u32 flags)
 {
     if (ui->mo.inert)
         return 0;
+    r = as_laid_out(ui, r);
     Rect clip = hit_clip(ui);
     if (ui->n_hits < MAX_HITS)
         ui->hits[ui->n_hits++] = (Hit){id, r, clip, flags, ui->group, ui->layer, ui->area};
@@ -263,8 +264,24 @@ static void wheel(Ui *ui, const PipeEvent *e)
         scroll_wheel(a->s, level ? dx : dy);
 }
 
+static PipeEvent mirrored(const Ui *ui, const PipeEvent *e)
+{
+    PipeEvent m = *e;
+    if (e->x >= 0 && e->type != PIPE_EV_BACK_MOVE)
+        m.x = ui->W - e->x;
+    m.dx = -e->dx;
+    if (e->type == PIPE_EV_KEY_DOWN || e->type == PIPE_EV_KEY_UP)
+        m.key = e->key == PIPE_KEY_LEFT ? PIPE_KEY_RIGHT : e->key == PIPE_KEY_RIGHT ? PIPE_KEY_LEFT : e->key;
+    return m;
+}
+
 void input_event(Ui *ui, const PipeEvent *e)
 {
+    PipeEvent turned;
+    if (ui->mirror) {
+        turned = mirrored(ui, e);
+        e = &turned;
+    }
     Input *in = &ui->in;
     bool pointer = e->type >= PIPE_EV_POINTER_DOWN && e->type <= PIPE_EV_POINTER_CANCEL;
     if (pointer && e->touch && e->pointer == 1 && in->down) {

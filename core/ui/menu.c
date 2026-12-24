@@ -30,7 +30,7 @@ void menu_video(Ui *ui, const Item *it, int place, float x, float y)
 void menu_open(Ui *ui, MenuKind kind)
 {
     u64 back = ui->menu.kind ? ui->menu.back : ui->focus;
-    float x = ui->menu.kind ? ui->menu.x : ui->in.click_x, y = ui->menu.kind ? ui->menu.y : ui->in.click_y;
+    float x = ui->menu.kind ? ui->menu.x : ui->plain ? ui->W - ui->in.click_x : ui->in.click_x, y = ui->menu.kind ? ui->menu.y : ui->in.click_y;
     ui->mo.sheet = (Spring){ui->menu.kind ? 0.3f : 1, 0, 0};
     ui->mo.closing = false;
     menu_end(ui);

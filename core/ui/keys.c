@@ -193,6 +193,8 @@ static bool page_key(Ui *ui, int key)
 {
     Watch *w = &ui->w;
     int dir = key == PIPE_KEY_LEFT ? -1 : key == PIPE_KEY_RIGHT ? 1 : 0;
+    if (ui->mirror)   // time runs from left to right everywhere
+        dir = -dir;
     bool scrub = ui->focus == SCRUB && (ui->tv || ui->in.keys);
     if (dir && scrub) {
         watch_jump(ui, dir * stride(ui));

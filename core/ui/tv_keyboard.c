@@ -91,7 +91,7 @@ float tv_keyboard(Ui *ui, float x, float y, Str offer)
     const char *end = keys + strlen(keys);
     int n = 0;
     const char *first = keys;
-    bool leftwards = utf8_next(&first, end) == 0x627;   // Arabic is read from the right
+    bool leftwards = (utf8_next(&first, end) == 0x627) != ui->mirror;   // Arabic is read from the right
     bool finished = page_top(ui)->query[0] && !page_top(ui)->live;   // then the results come first
     for (const char *p = keys; p < end; n++) {
         const char *from = p;

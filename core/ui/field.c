@@ -94,7 +94,7 @@ void field_activate(Ui *ui, bool on)
     f->cursor = f->len;
     if (!on)
         f->anchor = f->cursor;
-    ui->host->text_input(ui->host, on, f->box.x, f->box.y, f->box.w, f->box.h);
+    ui->host->text_input(ui->host, on, ui->mirror ? ui->W - f->box.x - f->box.w : f->box.x, f->box.y, f->box.w, f->box.h);
 }
 
 static void copy(Ui *ui, int from, int to)
@@ -103,6 +103,12 @@ static void copy(Ui *ui, int from, int to)
     memcpy(text, ui->field.text + from, (size_t)(to - from));
     text[to - from] = 0;
     ui->host->set_clipboard(ui->host, text);
+}
+
+// The text runs the other way than the interface.
+static bool against(const Ui *ui)
+{
+    return gfx_text_rtl(str(ui->field.text)) != ui->mirror;
 }
 
 bool field_key(Ui *ui, const PipeEvent *e)
@@ -135,8 +141,13 @@ bool field_key(Ui *ui, const PipeEvent *e)
         }
         drop(f, from, to);
         return true;
-    case PIPE_KEY_LEFT: at = selected && !shift ? from : ctrl ? word(f, at, -1) : back(f, at); break;
-    case PIPE_KEY_RIGHT: at = selected && !shift ? to : ctrl ? word(f, at, 1) : ahead(f, at); break;
+    case PIPE_KEY_LEFT:
+    case PIPE_KEY_RIGHT:
+        if ((e->key == PIPE_KEY_LEFT) == against(ui))
+            at = selected && !shift ? to : ctrl ? word(f, at, 1) : ahead(f, at);
+        else
+            at = selected && !shift ? from : ctrl ? word(f, at, -1) : back(f, at);
+        break;
     case PIPE_KEY_HOME: at = 0; break;
     case PIPE_KEY_END: at = f->len; break;
     case PIPE_KEY_UP:
@@ -170,7 +181,8 @@ bool field_key(Ui *ui, const PipeEvent *e)
 
 static float x_of(Ui *ui, const Field *f, float size, int i)
 {
-    return i ? text_w(ui, FONT_REGULAR, size, (Str){f->text, (size_t)i}) : 0;
+    float x = i ? text_w(ui, FONT_REGULAR, size, (Str){f->text, (size_t)i}) : 0;
+    return against(ui) ? text_w(ui, FONT_REGULAR, size, str(f->text)) - x : x;
 }
 
 void field_draw(Ui *ui, Rect r, float size)
@@ -182,12 +194,14 @@ void field_draw(Ui *ui, Rect r, float size)
     if (f->active && ui->in.down && ui->in.press == ID("search-box") && ui->in.x >= 0) {
         // The pointer places the cursor and pulls a selection.
         int at = 0;
-        while (at < f->len) {
-            int next = ahead(f, at);
-            float mid = (x_of(ui, f, size, at) + x_of(ui, f, size, next)) / 2;
-            if (ui->in.x < r.x - f->shift + mid)
-                break;
-            at = next;
+        float to = ui->in.x - r.x + f->shift, near = fabsf(x_of(ui, f, size, 0) - to);
+        for (int i = 0; i < f->len;) {
+            i = ahead(f, i);
+            float d = fabsf(x_of(ui, f, size, i) - to);
+            if (d < near) {
+                near = d;
+                at = i;
+            }
         }
         if (ui->in.moved)
             f->cursor = at;
@@ -201,7 +215,7 @@ void field_draw(Ui *ui, Rect r, float size)
     int from, to;
     if (f->active && selection(f, &from, &to)) {
         float a = x_of(ui, f, size, from), b = x_of(ui, f, size, to);
-        gfx_rect(ui->g, (Rect){r.x - f->shift + a, y, b - a, h}, UX(3), with_alpha(ui->t->accent, 0.35f));
+        gfx_rect(ui->g, (Rect){r.x - f->shift + fminf(a, b), y, fabsf(b - a), h}, UX(3), with_alpha(ui->t->accent, 0.35f));
     }
     if (f->len)
         draw_text(ui, FONT_REGULAR, size, r.x - f->shift, y, ui->t->text, str(f->text));

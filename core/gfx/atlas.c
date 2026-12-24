@@ -3,6 +3,8 @@
 #include <stdlib.h>
 
 extern const u8 asset_inter_regular[], asset_inter_semibold[];
+extern const u8 asset_arabic_regular[], asset_arabic_semibold[];
+extern const u32 asset_arabic_regular_len, asset_arabic_semibold_len;
 extern const u32 asset_inter_regular_len, asset_inter_semibold_len;
 
 bool gfx_fonts_init(Gfx *g)
@@ -10,7 +12,9 @@ bool gfx_fonts_init(Gfx *g)
     GfxFonts *b = NEW(GfxFonts);
     g->fonts = b;
     if (!font_face(&b->base[0],(FontSpan){asset_inter_regular,asset_inter_regular_len},0) ||
-        !font_face(&b->base[1],(FontSpan){asset_inter_semibold,asset_inter_semibold_len},0)) return false;
+        !font_face(&b->base[1],(FontSpan){asset_inter_semibold,asset_inter_semibold_len},0) ||
+        !font_face(&b->arabic[0],(FontSpan){asset_arabic_regular,asset_arabic_regular_len},0) ||
+        !font_face(&b->arabic[1],(FontSpan){asset_arabic_semibold,asset_arabic_semibold_len},0)) return false;
     b->fallback = font_fallback_new(g->host);
     return true;
 }

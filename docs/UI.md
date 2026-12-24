@@ -70,3 +70,13 @@ test picture. Search for `offline`, `broken` or `nothing` to see how that looks.
 `PIPE_SCALE`, `PIPE_SCRIPT` and `PIPE_SHOT` work as described in host/host_linux_testio.c.
 
 Tests: `make test T=test_ui`.
+
+## Right to left
+In Arabic every x counts from the right edge: `gfx_mirror` flips the position of what is drawn, `input_event` flips
+pointers and the left and right keys, so pages are written once. Text, pictures and most icons are not turned; arrows
+are. The player keeps its direction in every language: what it draws is between `plain_begin` and `plain_end`.
+
+## What Home shows
+`taste.c` weighs channels and title words by how much of a video was watched, how long ago, and what was hidden.
+`feed.c` asks for more of the best liked, for subscriptions and topics, sorts by taste, age and views, keeps channels
+apart, and leaves every sixth place to something the taste would not have chosen. All of it stays on the device.

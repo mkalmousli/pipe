@@ -55,6 +55,7 @@ static void choose_language(Ui *ui)
     const char *set = ui->store.set.language;
     int lang = set[0] ? lang_find(set) : -1;
     ui->lang = lang >= 0 ? lang : system_language(ui);
+    ui->mirror = !strcmp(lang_code(ui->lang), "ar");
 }
 
 int ui_second_language(const Ui *ui)
@@ -104,6 +105,7 @@ static void draw(Ui *ui)
     input_begin(ui);
     shell_layout(ui);
     gfx_begin(ui->g, (int)ui->W, (int)ui->H, ui->t->bg);
+    gfx_mirror(ui->g, ui->mirror);
     set_alpha(ui, 1);
     if (touch_ui(ui)) {
         stage_draw(ui);

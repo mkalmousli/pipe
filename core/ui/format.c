@@ -70,6 +70,16 @@ Str fmt_published(Ui *ui, Str s)
             return T(T_NOW);
         return fmt_age(ui, at);
     }
+    // The worker says "5 days ago".
+    static const struct { Str unit; TextId text; } units[] = {{S("minute"), T_MINUTES_AGO}, {S("hour"), T_HOURS_AGO},
+        {S("day"), T_DAYS_AGO}, {S("week"), T_WEEKS_AGO}, {S("month"), T_MONTHS_AGO}, {S("year"), T_YEARS_AGO}};
+    Str rest = s;
+    i64 n;
+    if (!str_ends(s, S(" ago")) || !str_i64(str_cut(&rest, ' '), &n))
+        return s;
+    for (int i = 0; i < COUNT(units); i++)
+        if (str_starts(rest, units[i].unit))
+            return fmt_counted(ui, units[i].text, n);
     return s;
 }
 

@@ -89,6 +89,16 @@ static void speaker(const Pen *q)
 
 void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
 {
+    bool points = ic == IC_BACK || ic == IC_LEFT || ic == IC_RIGHT || ic == IC_BACKSPACE;   // the others are not turned
+    if (ui->mirror && !ui->plain && !points) {
+        Rect at = gfx_mirrored(ui->g, (Rect){cx, cy, 0, 0});
+        gfx_mirror(ui->g, false);
+        ui->plain = true;
+        draw_icon(ui, ic, at.x, cy, size, c);
+        ui->plain = false;
+        gfx_mirror(ui->g, true);
+        return;
+    }
     float s = size / 24;
     Pen p = {ui, cx - size / 2, cy - size / 2, s, fmaxf(1.9f, 1.2f / fmaxf(s, 0.01f)), c};
     switch (ic) {

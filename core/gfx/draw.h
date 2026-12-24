@@ -28,6 +28,7 @@ struct Gfx {
     int count, run_count, stage, width, height, max_texture, attributes;
     Rect *clips;
     int clip_count, clip_cap;
+    bool mirror;                  // positions are flipped, letters and pictures are not
     float alpha, scale, dx, dy;    // on screen = drawn * scale + (dx, dy)
     bool drawing, oes, unpack_buffer;
     GfxFonts *fonts;

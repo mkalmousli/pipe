@@ -122,6 +122,7 @@ void gfx_begin(Gfx *g, int width, int height, Color clear)
     if (g->stage != 5 || width <= 0 || height <= 0) return;
     g->width = width;
     g->height = height;
+    g->mirror = false;
     g->alpha = g->scale = 1;
     g->dx = g->dy = 0;
     g->drawing = true;
@@ -221,7 +222,21 @@ void gfx_transform(Gfx *g, float scale, float dx, float dy)
 
 Rect gfx_place(const Gfx *g, Rect r)
 {
-    return (Rect){r.x*g->scale+g->dx,r.y*g->scale+g->dy,r.w*g->scale,r.h*g->scale};
+    float x = r.x*g->scale+g->dx, w = r.w*g->scale;
+    return (Rect){g->mirror ? (float)g->width-x-w : x,r.y*g->scale+g->dy,w,r.h*g->scale};
+}
+
+bool gfx_mirror(Gfx *g, bool on)
+{
+    bool was = g->mirror;
+    g->mirror = on;
+    return was;
+}
+
+Rect gfx_mirrored(const Gfx *g, Rect r)
+{
+    r.x = ((float)g->width-2*g->dx)/g->scale-r.x-r.w;
+    return r;
 }
 
 void gfx_clip(Gfx *g, Rect r)
@@ -342,7 +357,8 @@ static void polygon(Gfx *g, const float *xy, int n, Color c)
     color(common.top,c,g->alpha);
     for (int i = 0; i < n; i++) {
         v[i] = common;
-        v[i].xy[0] = xy[2*i]*g->scale+g->dx;
+        float x = xy[2*i]*g->scale+g->dx;
+        v[i].xy[0] = g->mirror ? (float)g->width-x : x;
         v[i].xy[1] = xy[2*i+1]*g->scale+g->dy;
     }
 }

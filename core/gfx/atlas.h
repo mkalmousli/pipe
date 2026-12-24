@@ -19,7 +19,7 @@ typedef struct Glyph {
 } Glyph;
 
 struct GfxFonts {
-    FontFace base[2];
+    FontFace base[2], arabic[2];   // regular and bold
     FontFallback *fallback;
     AtlasPage pages[ATLAS_PAGES];
     Glyph glyphs[GLYPH_SETS][GLYPH_WAYS];

@@ -19,6 +19,10 @@ void gfx_clip(Gfx *g, Rect r);                    // nests, intersects
 void gfx_unclip(Gfx *g);
 // Everything drawn or clipped from now on is scaled, then moved. gfx_begin resets it to 1, 0, 0.
 void gfx_transform(Gfx *g, float scale, float dx, float dy);
+// For languages written from right to left: x counts from the right edge. Text and pictures stay readable, lines and
+// triangles are flipped. gfx_begin turns it off. Returns what it was.
+bool gfx_mirror(Gfx *g, bool on);
+Rect gfx_mirrored(const Gfx *g, Rect r);          // the same place, for drawing with the other setting
 void gfx_alpha(Gfx *g, float a);                  // multiplies everything until changed; 1 at begin
 
 void gfx_rect(Gfx *g, Rect r, float radius, Color c);
@@ -33,6 +37,7 @@ void gfx_video(Gfx *g, Rect r, float radius, const PipeTexture *t);
 float gfx_text_width(Gfx *g, FontId f, float px, Str s);
 float gfx_text_height(Gfx *g, FontId f, float px);
 float gfx_text(Gfx *g, FontId f, float px, float x, float y, Color c, Str s);   // y: top of the line; returns the width
+bool gfx_text_rtl(Str s);                         // its first letter is Arabic or Hebrew
 // Wraps at words, at most max_lines, the last one ends in an ellipsis. Returns the height. draw=false measures.
 float gfx_text_box(Gfx *g, FontId f, float px, Rect r, Color c, Str s, int max_lines, float line_gap, bool draw);
 

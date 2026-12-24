@@ -152,7 +152,7 @@ void gesture_move(Ui *ui, float x, float y)
     case GRIP_SEEK: {
         // The width of the window is a minute and a half, or all of a short video.
         double all = (double)w->ps.duration_us, span = fmin(9e7, all);
-        w->scrub_us = (i64)CLAMP((double)m->second_us + (double)(dx / ui->W) * span, 0.0, all);
+        w->scrub_us = (i64)CLAMP((double)m->second_us + (double)((ui->mirror ? -dx : dx) / ui->W) * span, 0.0, all);
         w->scrubbing = true;
         break;
     }

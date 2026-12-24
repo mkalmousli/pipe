@@ -252,6 +252,18 @@ static void adjusting(void)
     focus_set(ui, id_at(ID("letter"), 101));
     key(c, PIPE_KEY_ENTER);
     assert(!strcmp(ui->field.text, "аb"));
+    scopy(ui->store.set.language, sizeof ui->store.set.language, "ar");
+    field_set(&ui->field, S(""));
+    ui->key_layer = 0;
+    settle(c, 300);
+    focus_set(ui, id_at(ID("letter"), 0));
+    key(c, PIPE_KEY_LEFT);   // the second letter is on the left of the first
+    assert(ui->focus == id_at(ID("letter"), 1));
+    if (getenv("PICTURES")) {
+        u8 *p = grab();
+        dump("ar-tv.ppm", p);
+        free(p);
+    }
     host.language = NULL;
     core->destroy(c);
     stop_old();

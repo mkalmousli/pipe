@@ -140,7 +140,7 @@ static void join(u32 *cp, size_t n)
     }
 }
 
-static int direction(u32 cp)
+int gfx_direction(u32 cp)
 {
     if (in(cp,'0','9') || in(cp,0x660,0x669) || in(cp,0x6f0,0x6f9)) return 2;
     if (rtl(cp)) return -1;
@@ -189,20 +189,20 @@ size_t gfx_visual_order(u32 *cp, size_t n)
     for (size_t i = 0; i < n; i++) {
         if (cp[i] == 0xfeff || (cp[i] != '\t' && gfx_invisible(cp[i]))) continue;
         cp[count++] = cp[i];
-        int dir = gfx_mark(cp[i]) ? 0 : direction(cp[i]);
+        int dir = gfx_mark(cp[i]) ? 0 : gfx_direction(cp[i]);
         if (first && (dir == 1 || dir == -1)) { base = dir; first = false; }
     }
     for (size_t i = 0; i < count;) {
         size_t end = i+1;
-        int dir = direction(cp[i]);
+        int dir = gfx_direction(cp[i]);
         if (!dir) dir = base;
         while (end < count) {
             if (gfx_mark(cp[end])) { end++; continue; }
-            int next = direction(cp[end]);
+            int next = gfx_direction(cp[end]);
             if (!next) {
                 size_t j = end+1;
-                while (j < count && !direction(cp[j])) j++;
-                int after = j < count ? direction(cp[j]) : base;
+                while (j < count && !gfx_direction(cp[j])) j++;
+                int after = j < count ? gfx_direction(cp[j]) : base;
                 next = dir == after ? dir : base;
             }
             if ((dir < 0) != (next < 0)) break;

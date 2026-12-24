@@ -447,7 +447,7 @@ int main(int argc, char **argv)
             }
         unsigned header_color = 0;
         for (int y = 81; y < 111; y++)
-            for (int x = 500; x < 720; x++) {   // how far left it is depends on the fonts of the system
+            for (int x = 400; x < 900; x++) {   // how far left it is depends on the fonts of the system
                 const u8 *p = pixel(x,y);
                 if (p[0] > 160 && p[0] > p[2]*2) header_color++;
             }

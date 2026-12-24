@@ -194,6 +194,8 @@ struct Ui {
     float in_l, in_t, in_r, in_b;
     u32 form;
     bool tv, wide, immersive;
+    bool mirror;                   // the language runs from right to left: x counts from the right edge
+    bool plain;                    // but not on the player, see plain_begin
     int lang;                      // of all texts, see strings.h
     u64 now;
     u64 next;                      // ns until the next frame is wanted
@@ -323,6 +325,10 @@ float smooth(float t);
 Rect inset(Rect r, float x, float y);
 bool inside(Rect r, float x, float y);
 Rect rect_and(Rect a, Rect b);
+// The player looks the same in every language. Between these two, x counts from the left; r is turned into that.
+void plain_begin(Ui *ui, Rect *r);
+void plain_end(Ui *ui);
+Rect as_laid_out(const Ui *ui, Rect r);        // from the numbers in use to those of hits and clips
 void clip_push(Ui *ui, Rect r);
 void clip_pop(Ui *ui);
 bool visible(const Ui *ui, Rect r);

@@ -5,8 +5,8 @@
 
 typedef struct TextRun {
     Gfx *g;
-    const FontFace *base;
-    float px, x, baseline, pen, anchor, previous;
+    const FontFace *base, *arabic;
+    float px, x, baseline, pen, anchor, previous, tight;   // tight: closer letters for headings, part of the size
     Color color;
     int size;
     bool draw;
@@ -41,7 +41,9 @@ static void character(TextRun *r, u32 cp)
     }
     const FontFace *face = r->base;
     int index = font_index(face,cp);
-    if (!index) {
+    if (!index && cp >= 0x600 && (index = font_index(r->arabic,cp)) != 0) {
+        face = r->arabic;
+    } else if (!index) {
         const FontFace *other = font_fallback_get(r->g->fonts->fallback,cp);
         if (other) { face = other; index = font_index(face,cp); }
         else index = font_index(face,0xfffd);
@@ -50,6 +52,7 @@ static void character(TextRun *r, u32 cp)
     stbtt_GetGlyphHMetrics(&face->stb,index,&advance,&bearing);
     bool mark = cp >= 0x300 && gfx_mark(cp);
     float width = face->outlines ? advance*font_scale(face,r->px) : r->px;
+    if (face == r->base) width += r->tight*r->px;
     if (r->draw && cp != ' ' && cp != 0xa0) {
         float origin = r->x + (mark ? r->anchor : r->pen);
         float at = floorf(origin+.125f);
@@ -78,7 +81,7 @@ static float text(Gfx *g, FontId f, float px, float x, float y, Color c, Str s, 
     const FontFace *face = font(g,f);
     int size = pixel_size(px);
     if (!face || !size || !s.p || !s.n || !isfinite(x) || !isfinite(y)) return 0;
-    TextRun run = {.g=g,.base=face,.px=size/16.f,.x=x,.color=c,.size=size,.draw=draw&&g->drawing};
+    TextRun run = {.g=g,.base=face,.arabic=&g->fonts->arabic[f == FONT_BOLD],.tight=f == FONT_BOLD ? -.011f : 0,.px=size/16.f,.x=x,.color=c,.size=size,.draw=draw&&g->drawing};
     if (run.draw) {
         int ascent;
         stbtt_GetFontVMetrics(&face->stb,&ascent,NULL,NULL);
@@ -137,7 +140,21 @@ bool gfx_fonts_ready(Gfx *g, Str all, size_t *at)
 
 float gfx_text(Gfx *g, FontId f, float px, float x, float y, Color c, Str s)
 {
-    return text(g,f,px,x,y,c,s,true);
+    if (!g->mirror) return text(g,f,px,x,y,c,s,true);
+    Rect r = gfx_mirrored(g,(Rect){x,y,text(g,f,px,0,0,0,s,false),0});
+    g->mirror = false;
+    float w = text(g,f,px,r.x,y,c,s,true);
+    g->mirror = true;
+    return w;
+}
+
+bool gfx_text_rtl(Str s)
+{
+    for (const char *p = s.p, *end = s.n ? s.p+s.n : p; p < end;) {
+        int dir = gfx_direction(utf8_next(&p,end));
+        if (dir == 1 || dir == -1) return dir < 0;
+    }
+    return false;
 }
 
 static bool space(u32 cp)

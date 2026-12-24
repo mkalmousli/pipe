@@ -168,6 +168,7 @@ static void surface(Ui *ui, Rect r)
     bool over = ui->now < w->controls_until;
     if (over)
         ui_need(ui, w->controls_until - ui->now);
+    plain_begin(ui, &r);
     clip_push(ui, r);
     u32 st = hit(ui, SURFACE, r, HIT_NO_RING);
     player_picture(ui, r, 0);
@@ -194,6 +195,7 @@ static void surface(Ui *ui, Rect r)
         controls_draw(ui, r, v * CLAMP(1 - page_top(ui)->scroll.pos / UX(80), ui->tv ? 0.f : 1.f, 1.f));
     }
     clip_pop(ui);
+    plain_end(ui);
 }
 
 void player_draw(Ui *ui, Rect r)

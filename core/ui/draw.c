@@ -25,12 +25,41 @@ static Rect clip_now(const Ui *ui)
     return ui->n_clips ? ui->clips[ui->n_clips - 1] : (Rect){0, 0, ui->W, ui->H};
 }
 
+Rect as_laid_out(const Ui *ui, Rect r)
+{
+    if (ui->plain)
+        r.x = ui->W - r.x - r.w;
+    return r;
+}
+
+static void turn(Ui *ui, bool plain)
+{
+    ui->plain = plain;
+    gfx_mirror(ui->g, !plain);
+    ui->in.x = ui->W - ui->in.x;
+    ui->in.click_x = ui->W - ui->in.click_x;
+}
+
+void plain_begin(Ui *ui, Rect *r)
+{
+    if (!ui->mirror)
+        return;
+    *r = gfx_mirrored(ui->g, *r);
+    turn(ui, true);
+}
+
+void plain_end(Ui *ui)
+{
+    if (ui->plain)
+        turn(ui, false);
+}
+
 void clip_push(Ui *ui, Rect r)
 {
-    Rect c = rect_and(clip_now(ui), r);
+    Rect c = rect_and(clip_now(ui), as_laid_out(ui, r));
     if (ui->n_clips < COUNT(ui->clips)) {
         ui->clips[ui->n_clips++] = c;
-        gfx_clip(ui->g, c);
+        gfx_clip(ui->g, as_laid_out(ui, c));
     }
 }
 
@@ -44,7 +73,7 @@ void clip_pop(Ui *ui)
 
 bool visible(const Ui *ui, Rect r)
 {
-    Rect c = rect_and(clip_now(ui), r);
+    Rect c = rect_and(clip_now(ui), as_laid_out(ui, r));
     return c.w > 0 && c.h > 0;
 }
 
