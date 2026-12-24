@@ -147,11 +147,11 @@ bool xw_step(XWorker *w, bool (*line)(void *, XWorker *, const J *), void *ctx)
 
 void xw_request(XWorker *w, u64 id, XKind kind, bool full, Str query, int offset)
 {
-    static const char *const op[] = {"search", "list", "resolve", "comments", "related", "suggest"};
+    static const char *const op[] = {"search", "list", "resolve", "comments", "related", "suggest", "extra"};
     Buf *b = &w->out;
     buf_fmt(b, "{\"id\":%llu,\"op\":\"%s\"", (unsigned long long)id, op[kind]);
-    if (kind == X_RELATED || kind == X_SUGGEST) {
-        buf_fmt(b, ",\"%s\":", kind == X_RELATED ? "url" : "lang");
+    if (kind >= X_RELATED) {
+        buf_fmt(b, ",\"%s\":", kind == X_RELATED ? "url" : kind == X_EXTRA ? "what" : "lang");
         buf_json_str(b, str_cut(&query, '\t'));
     }
     buf_fmt(b, ",\"%s\":", kind == X_SEARCH || kind == X_SUGGEST ? "q" : kind == X_RELATED ? "title" : "url");

@@ -92,7 +92,7 @@ static Page *page_parse(Arena *a, const J *o)
         if (!str_eq(json_str(o, "kind"), kinds[i].name))
             continue;
         Page *p = page_new(kinds[i].kind, str_c(a, json_str(o, "query")));
-        p->tab = (int)CLAMP(json_int(o, "tab", 0), 0, 2);
+        p->tab = (int)CLAMP(json_int(o, "tab", 0), 0, 40);
         p->error = (XError)CLAMP(json_int(o, "error", 0), 0, XE_CANCELLED);
         scopy(p->message, sizeof p->message, str_c(a, json_str(o, "message")));
         p->focus = hex(json_str(o, "focus"));
@@ -120,7 +120,12 @@ static void details_json(Buf *b, const Watch *w, i64 pos)
         put_str(b, "title", w->chapters[i].title);
         buf_str(b, "}");
     }
-    buf_str(b, "],\"tracks\":[");
+    buf_str(b, "],\"skips\":[");
+    for (int i = 0; i < w->n_skips; i++)
+        buf_fmt(b, "%s[%lld,%lld,%d,%d]", i ? "," : "", (long long)w->skips[i].from_us, (long long)w->skips[i].to_us, w->skips[i].level,
+                w->skips[i].done);
+    buf_fmt(b, "],\"extra\":%s,\"likes\":%lld,\"dislikes\":%lld,\"tracks\":[", w->extra_asked && !w->t_extra ? "true" : "false",
+            (long long)w->likes, (long long)w->dislikes);
     for (int i = 0; i < w->n_tracks; i++) {
         const Track *t = &w->tracks[i];
         buf_fmt(b, "%s{\"auto\":%s", i ? "," : "", t->automatic ? "true" : "false");
@@ -196,6 +201,19 @@ static void details_parse(Ui *ui, Arena *a, const J *o)
     list = json_get(o, "chapters");
     for (const J *e = list ? list->child : NULL; e && w->n_chapters < MAX_CHAPTERS; e = e->next)
         w->chapters[w->n_chapters++] = (Chapter){MAX(json_int(e, "at", 0), 0), get_copy(a, e, "title")};
+    list = json_get(o, "skips");
+    for (const J *e = list ? list->child : NULL; e && w->n_skips < MAX_SKIPS; e = e->next) {
+        i64 v[4] = {0};
+        for (int i = 0; i < 4; i++) {
+            const J *part = json_at(e, i);
+            v[i] = part && part->kind == J_NUM ? (i64)CLAMP(part->num, 0, 1e15) : 0;
+        }
+        w->skips[w->n_skips++] = (Skip){v[0], v[1], (int)CLAMP(v[2], 1, 3), v[3] != 0};
+    }
+    w->extra_asked = json_bool(o, "extra", false);
+    w->likes = json_int(o, "likes", -1);
+    w->dislikes = json_int(o, "dislikes", -1);
+    w->begun = true;
     list = json_get(o, "tracks");
     for (const J *e = list ? list->child : NULL; e && w->n_tracks < MAX_TRACKS; e = e->next)
         w->tracks[w->n_tracks++] = (Track){get_copy(a, e, "lang"), get_copy(a, e, "name"), get_copy(a, e, "url"),
@@ -294,6 +312,10 @@ void state_json(Buf *b, Ui *ui)
         buf_fmt(b, ",\"menu\":{\"kind\":%d,\"place\":%d,\"x\":%lld,\"y\":%lld", (int)ui->menu.kind, ui->menu.place, fix(ui->menu.x),
                 fix(ui->menu.y));
         put_id(b, "back", ui->menu.back);
+        put_id(b, "target", ui->menu.target);
+        buf_fmt(b, ",\"now\":%d", ui->menu.now);
+        if (ui->menu.names)
+            put_str(b, "names", ui->menu.names);
         if (ui->menu.item) {
             buf_str(b, ",\"item\":");
             item_json(b, ui->menu.item);
@@ -385,9 +407,10 @@ void state_adopt(Ui *ui, Str json)
     MenuKind kind = (MenuKind)CLAMP(json_int(m, "kind", 0), 0, MENU_KINDS - 1);
     Item *item = json_get(m, "item") ? item_parse(json_get(m, "item")) : NULL;
     watch_parse(ui, &a, json_get(o, "watch"));
-    if (kind && (kind == MENU_VIDEO ? item != NULL : ui->w.video != NULL)) {
+    if (kind && (kind == MENU_VIDEO || kind == MENU_LISTS || kind == MENU_NEW_LIST ? item != NULL : kind == MENU_CHOICE ? json_get(m, "names") != NULL : ui->w.video != NULL)) {
         ui->menu = (Menu){.kind = kind, .item = item, .place = (int)CLAMP(json_int(m, "place", 0), 0, CARD_PLACES - 1), .x = unfix(m, "x"),
-                          .y = unfix(m, "y"), .back = hex(json_str(m, "back"))};
+                          .y = unfix(m, "y"), .back = hex(json_str(m, "back")), .target = hex(json_str(m, "target")),
+                          .now = (int)json_int(m, "now", 0), .names = json_get(m, "names") ? get_copy(&a, m, "names") : NULL};
     } else {
         free(item);
     }

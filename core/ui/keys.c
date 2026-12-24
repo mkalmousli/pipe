@@ -38,10 +38,12 @@ static bool move_focus(Ui *ui, Dir dir)
     ui->in.keys = true;
     if (!known || !shown) {
         // Start at the first thing that is really in sight.
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = ui->top_layer ? -1 : 0; pass < 2; pass++)   // a list that opened begins at what is chosen
             for (int i = 0; i < ui->n_hits; i++) {
                 const Hit *h = &ui->hits[i];
-                if (h->layer == ui->top_layer && (h->flags & HIT_FOCUS) && (pass || h->group >= GROUP_PAGE) &&
+                if (pass < 0 && !(h->flags & HIT_FIRST))
+                    continue;
+                if (h->layer == ui->top_layer && (h->flags & HIT_FOCUS) && (pass > 0 || h->group >= GROUP_PAGE) &&
                     inside(h->clip, h->r.x + h->r.w / 2, h->r.y + h->r.h / 2)) {
                     if (known && inside(h->clip, h->r.x, h->r.y) && h->id != ui->focus && ui->focus)
                         continue;

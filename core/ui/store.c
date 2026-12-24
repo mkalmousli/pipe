@@ -9,7 +9,7 @@
 
 void store_init(Store *s)
 {
-    *s = (Store){.set = {.captions = false, .autoplay = true, .suggest = true, .volume = 1}};
+    *s = (Store){.set = {.captions = false, .autoplay = true, .suggest = true, .skip = 2, .votes = true, .size = 1, .load_ms = 3000, .volume = 1}};
 }
 
 void store_changed(Store *s)
@@ -39,7 +39,8 @@ void store_json(Buf *b, const Store *s)
             t->autoplay ? "true" : "false", t->saver ? "true" : "false", t->muted ? "true" : "false",
             (int)lroundf(t->volume * 1000));
     buf_str(b, t->suggest ? "true" : "false");
-    buf_str(b, ",\"caption_lang\":");
+    buf_fmt(b, ",\"skip\":%d,\"votes\":%s,\"size\":%d,\"view\":%d,\"sort\":%d,\"load_ms\":%d,\"caption_lang\":", t->skip,
+            t->votes ? "true" : "false", t->size, t->view, t->sort, t->load_ms);
     buf_json_str(b, str(t->caption_lang));
     buf_str(b, ",\"language\":");
     buf_json_str(b, str(t->language));
@@ -64,6 +65,7 @@ void store_json(Buf *b, const Store *s)
     items_json(b, &s->queue, STORE_QUEUE);
     buf_str(b, ",\"searches\":");
     searches_json(b, s);
+    store_lists_json(b, s);
     buf_str(b, ",\"shelf_new\":");
     items_json(b, &s->shelf_new, STORE_SHELF);
     buf_str(b, ",\"shelf_like\":");
@@ -85,6 +87,10 @@ void store_shelf_clear(Store *s)
 
 static void clear(Store *s)
 {
+    while (s->n_lists) {
+        items_clear(&s->lists[--s->n_lists].items);
+        free(s->lists[s->n_lists].name);
+    }
     items_clear(&s->subs);
     items_clear(&s->history);
     items_clear(&s->saved);
@@ -100,13 +106,19 @@ void store_parse(Store *s, const J *o)
 {
     clear(s);
     const J *t = json_get(o, "settings");
-    Settings def = {.autoplay = true, .suggest = true, .volume = 1}, *set = &s->set;
+    Settings def = {.autoplay = true, .suggest = true, .skip = 2, .votes = true, .size = 1, .load_ms = 3000, .volume = 1}, *set = &s->set;
     *set = def;
     set->max_height = (int)CLAMP(json_int(t, "max_height", 0), 0, 4320);
     set->light = json_bool(t, "light", def.light);
     set->captions = json_bool(t, "captions", def.captions);
     set->autoplay = json_bool(t, "autoplay", def.autoplay);
     set->suggest = json_bool(t, "suggest", def.suggest);
+    set->skip = (int)CLAMP(json_int(t, "skip", def.skip), 0, 3);
+    set->votes = json_bool(t, "votes", def.votes);
+    set->size = (int)CLAMP(json_int(t, "size", def.size), 0, 3);
+    set->view = (int)CLAMP(json_int(t, "view", 0), 0, 3);
+    set->sort = (int)CLAMP(json_int(t, "sort", 0), 0, 3);
+    set->load_ms = (int)CLAMP(json_int(t, "load_ms", def.load_ms), 300, 20000);
     set->saver = json_bool(t, "saver", def.saver);
     set->muted = json_bool(t, "muted", def.muted);
     set->volume = (float)CLAMP(json_int(t, "volume", 1000), 0, 1000) / 1000;
@@ -126,6 +138,7 @@ void store_parse(Store *s, const J *o)
     items_parse(&s->hidden, json_get(o, "hidden"), STORE_HIDDEN);
     items_parse(&s->queue, json_get(o, "queue"), STORE_QUEUE);
     items_parse(&s->feed, json_get(o, "feed"), STORE_FEED);
+    store_lists_parse(s, o);
     items_parse(&s->shelf_new, json_get(o, "shelf_new"), STORE_SHELF);
     items_parse(&s->shelf_like, json_get(o, "shelf_like"), STORE_SHELF);
     if (json_str(o, "shelf_title").n)

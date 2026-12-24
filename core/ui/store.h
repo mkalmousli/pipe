@@ -10,11 +10,19 @@ typedef struct Settings {
     int max_height;            // 0 automatic
     bool light, captions, autoplay, saver, muted;
     bool suggest;              // what is typed goes to the site, which answers with suggestions
+    int skip;                  // parts to jump over: 0 none .. 3 all levels of XSkip
+    bool votes;
+    int size;                  // 0..3, see ui_sizes
+    int view;                  // 0 automatic, else 1 + PIPE_FORM_*
+    int sort;                  // of the library
+    int load_ms;               // how long a video usually takes to begin
     float volume;              // 0..1
     char caption_lang[24];     // the language chosen last
     char language[8];          // of the texts, "" that of the system
     char keyboard[8];          // second alphabet of the TV keyboard, "" automatic, "-" none
 } Settings;
+typedef struct Collection { char *name; Items items; } Collection;
+enum { STORE_LISTS = 24, STORE_LIST_ITEMS = 500 };
 typedef struct StoreFile StoreFile;
 typedef struct Store {
     Settings set;
@@ -24,6 +32,8 @@ typedef struct Store {
     Items feed;                   // shown at once at the next start
     Items shelf_new, shelf_like;  // rows of the home page: from subscriptions, and like one video
     char *shelf_title;            // of that video, owned, or NULL
+    Collection lists[STORE_LISTS];   // made by the viewer
+    int n_lists;
     i64 feed_at;
     char *searches[STORE_SEARCHES];
     int n_searches;
@@ -50,6 +60,11 @@ const Item *store_history(const Store *s, Str key);
 void store_hide(Store *s, const XVideo *v, bool channel);     // and takes it out of the feed
 bool store_hidden(const Store *s, const XVideo *v);
 void store_queue(Store *s, const Item *it, bool next);       // next: before the others
+int store_list_new(Store *s, Str name);                      // its index; the one there is if the name is taken; -1 full
+bool store_list_toggle(Store *s, int list, const Item *it); // true: now in it
+void store_list_delete(Store *s, int list);
+void store_lists_json(Buf *b, const Store *s);               // store_lists.c, for store.c
+void store_lists_parse(Store *s, const J *o);
 void store_shelf_clear(Store *s);
 void store_unqueue(Store *s, Str key);
 bool store_toggle_saved(Store *s, const Item *it);          // true: now saved

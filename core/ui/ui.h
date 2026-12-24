@@ -20,6 +20,7 @@ typedef struct Ui Ui;
 // ---- pages ----
 typedef enum { PG_HOME, PG_SEARCH, PG_LIST, PG_LIBRARY, PG_SETTINGS, PG_WATCH, PG_KINDS } PageKind;
 enum { MAX_PAGES = 24, PAGE_ROWS = 4, PAGE_ITEMS = 600 };
+typedef struct Retry { u64 at, last; int n; } Retry;   // see retry_due
 typedef struct Page {
     PageKind kind;
     int tab;                       // library section
@@ -31,6 +32,7 @@ typedef struct Page {
     bool live;                     // SEARCH on a TV: asked for while typing, not a finished search yet
     XError error;
     char message[200];
+    Retry retry;
     Scroll scroll, rows[PAGE_ROWS];
     u64 focus;                     // restored when the viewer comes back
 } Page;
@@ -71,12 +73,20 @@ typedef struct Track { char *lang, *name, *url; bool automatic; } Track;
 typedef struct Comment { char *author, *text, *published; i64 likes; float h; } Comment;
 typedef struct Chapter { i64 at_us; char *title; } Chapter;
 enum { MAX_CHAPTERS = 100 };
+typedef struct Skip { i64 from_us, to_us; int level; bool done; } Skip;
+enum { MAX_SKIPS = 60 };
 typedef struct CaptionLoad CaptionLoad;
 typedef struct Watch {
     Item *video;                   // NULL: nothing is open
     PipePlayer player;             // ops NULL while opening
     PipePlayerState ps;            // read once per frame
-    u64 t_resolve, t_related, t_comments;
+    u64 t_resolve, t_related, t_comments, t_extra;
+    bool extra_asked, begun;       // begun: the first picture was there
+    u64 opened_at;
+    Retry retry;
+    Skip skips[MAX_SKIPS];
+    int n_skips;
+    i64 likes, dislikes;           // -1 unknown
     bool final;                    // durable links arrived
     u64 refreshed_at;
     i64 start_us;
@@ -131,10 +141,14 @@ typedef struct Field {             // the search box
     float size;
 } Field;
 
-typedef enum { MENU_NONE, MENU_VIDEO, MENU_PLAYER, MENU_QUALITY, MENU_SPEED, MENU_CAPTIONS, MENU_CHAPTERS, MENU_SLEEP, MENU_KINDS } MenuKind;
+typedef enum { MENU_NONE, MENU_VIDEO, MENU_PLAYER, MENU_QUALITY, MENU_SPEED, MENU_CAPTIONS, MENU_CHAPTERS, MENU_SLEEP, MENU_LISTS, MENU_NEW_LIST,
+               MENU_CHOICE, MENU_KINDS } MenuKind;
 typedef struct Menu {
     MenuKind kind;
-    Item *item;                    // MENU_VIDEO; owned
+    Item *item;                    // MENU_VIDEO and the lists; owned
+    char *names;                   // MENU_CHOICE: what there is, divided by \n; owned
+    int now;
+    u64 target;                    // the drop-down it belongs to
     int place;                     // CARD_*
     float x, y;                    // where it was asked for
     Scroll scroll;
@@ -249,11 +263,14 @@ struct Ui {
     Menu menu;
     MenuKind menu_next;
     bool menu_close;
+    u64 picked;                    // the drop-down something was chosen in, and what; it takes it when it is drawn
+    int picked_at;
     char toast[120];
     u64 toast_until;
     bool clear_sure;               // "clear history" was pressed once
     Feed feed;
     Suggest suggest;
+    Retry feed_retry;
     Watch w;
     u64 sleep_at;                  // the sleep timer pauses then, 0: off
     bool sleep_end;                // it waits for the end of this video
@@ -358,7 +375,7 @@ void draw_picture(Ui *ui, Rect r, float radius, Str url, Color back);   // back:
 typedef enum { IC_HOME, IC_SEARCH, IC_LIBRARY, IC_SETTINGS, IC_PLAY, IC_PAUSE, IC_NEXT, IC_VOLUME, IC_MUTED, IC_CAPTIONS,
                IC_TUNE, IC_FULL, IC_UNFULL, IC_BACK, IC_CLOSE, IC_CHECK, IC_PLUS, IC_SAVE, IC_SAVED, IC_MORE, IC_LINK,
                IC_CLOCK, IC_TRASH, IC_REFRESH, IC_RIGHT, IC_DOWN, IC_UP, IC_USER, IC_GLOBE, IC_ALERT, IC_FORWARD, IC_REWIND,
-               IC_KEYBOARD, IC_BACKSPACE, IC_LEFT } Icon;
+               IC_KEYBOARD, IC_BACKSPACE, IC_LEFT, IC_LIKE, IC_DISLIKE } Icon;
 void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c);   // pixels
 void draw_mark(Ui *ui, float x, float y, float h);  // the program's sign
 
@@ -373,7 +390,11 @@ void draw_toggle(Ui *ui, u64 id, float x, float cy, bool on);
 void skeleton(Ui *ui, Rect r, float radius);
 void avatar(Ui *ui, float cx, float cy, float r, Str name);
 bool message(Ui *ui, Rect r, Icon ic, Str title, Str text, bool retry);
-bool failure(Ui *ui, Rect r, XError e, const char *detail);
+bool failure(Ui *ui, Rect r, XError e, const char *detail, Retry *again);   // true: try again, by click or by itself
+int dropdown(Ui *ui, u64 id, float *x, float y, const Str *names, int n, int now);   // what was chosen, or -1
+int dropdown_picked(Ui *ui, u64 id);
+Str settings_title(const Ui *ui, const Page *p);
+void menu_choice(Ui *ui, u64 target, const Str *names, int n, int now, Rect at);
 void search_box(Ui *ui, Rect r);
 float heading(Ui *ui, float x, float y, Str s);   // returns the height
 
@@ -412,6 +433,15 @@ void menu_draw(Ui *ui);
 void menu_end(Ui *ui);
 
 // feed.c
+// extras.c
+bool retry_due(Ui *ui, Retry *r, XError e);    // true once each time it is time to try again
+Str retry_text(Ui *ui, const Retry *r);
+void watch_extra_ask(Ui *ui);
+void watch_extra_take(Ui *ui, const XResult *r);
+void watch_skip(Ui *ui);
+void watch_loading(Ui *ui);
+void loading_note(Ui *ui, Rect r);
+float sources_note(Ui *ui, float x, float y, float w);   // returns the height
 void suggest_update(Ui *ui);                    // suggest.c
 bool suggest_result(Ui *ui, const XResult *r);
 void suggest_clear(Suggest *s);

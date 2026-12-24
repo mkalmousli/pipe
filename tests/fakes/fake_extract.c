@@ -204,6 +204,12 @@ XResult *extract_poll(Extract *x)
             r->error = XE_BROKEN;
         } else if (j->kind == X_RESOLVE) {
             fake_resolve(r, j->query);
+        } else if (j->kind == X_EXTRA) {
+            r->skips = arena_alloc(&r->arena, 2 * sizeof(XSkip));
+            r->skips[r->n_skips++] = (XSkip){200000, 230000, 1};
+            r->skips[r->n_skips++] = (XSkip){300000, 320000, 3};
+            r->likes = 48211;
+            r->dislikes = 913;
         } else if (j->kind == X_SUGGEST) {
             static const char *const known[] = {"lofi hip hop", "lofi house", "lofi hip hop radio", "lofi guitar"};
             const char *typed = strchr(j->query, '\t');

@@ -147,12 +147,44 @@ bool message(Ui *ui, Rect r, Icon ic, Str title, Str text, bool retry)
     return button(ui, ID("retry"), (Rect){x + (w - bw) / 2, y, bw, UX(44)}, IC_REFRESH, T(T_RETRY), BTN_FILLED, HIT_FIRST);
 }
 
-bool failure(Ui *ui, Rect r, XError e, const char *detail)
+bool failure(Ui *ui, Rect r, XError e, const char *detail, Retry *again)
 {
     TextId title, text;
     ui_error_text(e, &title, &text);
-    return message(ui, r, e == XE_OFFLINE ? IC_GLOBE : IC_ALERT, T(title),
-                   detail && detail[0] && e != XE_OFFLINE ? str(detail) : T(text), true);
+    bool due = retry_due(ui, again, e);
+    Str soon = retry_text(ui, again), say = detail && detail[0] && e != XE_OFFLINE ? str(detail) : T(text);
+    if (soon.n)
+        say = str(arena_fmt(&ui->frame, "%s\n%s", say.p, soon.p));
+    if (message(ui, r, e == XE_OFFLINE ? IC_GLOBE : IC_ALERT, T(title), say, true)) {
+        *again = (Retry){0};
+        return true;
+    }
+    return due;
+}
+
+int dropdown_picked(Ui *ui, u64 id)
+{
+    if (ui->picked != id)
+        return -1;
+    ui->picked = 0;
+    ui_need(ui, 0);
+    return ui->picked_at;
+}
+
+int dropdown(Ui *ui, u64 id, float *x, float y, const Str *names, int n, int now)
+{
+    now = CLAMP(now, 0, n - 1);
+    float h = UX(44), w = text_w(ui, FONT_BOLD, TS_LABEL, names[now]) + UX(60);
+    Rect r = {*x, y, w, h};
+    u32 st = hit(ui, id, r, HIT_FOCUS);
+    float up = anim(ui, id, st & (HOT | HELD | FOCUSED) ? 1 : 0, 120);
+    gfx_rect(ui->g, r, UX(12), mix_color(ui->t->raised, ui->t->hover, up));
+    draw_line(ui, FONT_BOLD, TS_LABEL, r.x + UX(16), y + (h - text_h(ui, FONT_BOLD, TS_LABEL)) / 2, w - UX(52), ui->t->text, names[now]);
+    draw_icon(ui, IC_DOWN, r.x + w - UX(22), y + h / 2, UX(18), ui->t->text2);
+    *x += w + UX(8);
+    if (st & CLICKED)
+        menu_choice(ui, id, names, n, now, r);
+    return dropdown_picked(ui, id);
 }
 
 float heading(Ui *ui, float x, float y, Str s)

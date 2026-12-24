@@ -84,7 +84,7 @@ void watch_close(Ui *ui)
     if (can(w))
         w->player.ops->close(w->player.self);
     if (ui->x) {
-        const u64 tickets[] = {w->t_resolve, w->t_related, w->t_comments};
+        const u64 tickets[] = {w->t_resolve, w->t_related, w->t_comments, w->t_extra};
         for (int i = 0; i < COUNT(tickets); i++)
             if (tickets[i])
                 extract_cancel(ui->x, tickets[i]);
@@ -102,7 +102,7 @@ void watch_close(Ui *ui)
     items_clear(&w->related);
     captions_free(&w->captions);
     CaptionLoad *loads = w->loads;
-    *w = (Watch){.loads = loads, .track = -1, .max_height = -1, .rate = 1};
+    *w = (Watch){.loads = loads, .track = -1, .max_height = -1, .rate = 1, .likes = -1, .dislikes = -1};
 }
 
 void watch_open(Ui *ui, const Item *it)
@@ -114,6 +114,7 @@ void watch_open(Ui *ui, const Item *it)
     watch_close(ui);
     Watch *w = &ui->w;
     w->video = video;
+    w->opened_at = ui->now;
     store_unqueue(&ui->store, item_key(&video->v));
     w->rate = rate;
     w->max_height = height;
@@ -251,6 +252,11 @@ bool watch_result(Ui *ui, XResult *r)
                 items_add(&w->related, item_new(&r->items[i]));
         return true;
     }
+    if (r->ticket == w->t_extra) {
+        w->t_extra = 0;
+        watch_extra_take(ui, r);
+        return true;
+    }
     if (r->ticket == w->t_comments) {
         w->t_comments = 0;
         take_comments(ui, r);
@@ -357,12 +363,17 @@ void watch_update(Ui *ui)
     if (ui->x && !w->t_resolve && !w->error && !w->final)
         w->t_resolve = extract_ask(ui->x, X_RESOLVE, w->video->v.url.p, 0);
     watch_related(ui);
+    watch_extra_ask(ui);
+    if (w->error && !watch_shown(ui) && retry_due(ui, &w->retry, w->error))   // else the page does it
+        watch_retry(ui);
     if (!can(w))
         return;
     w->ps = (PipePlayerState){.size = sizeof w->ps};
     w->player.ops->state(w->player.self, &w->ps);
     PipePlayerState *s = &w->ps;
     watch_sleep_update(ui);
+    watch_loading(ui);
+    watch_skip(ui);
     s->error[sizeof s->error - 1] = 0;
     if (ui->now < w->seek_until) {
         if (llabs(s->position_us - w->seek_us) < SECOND && s->status != PIPE_PLAYER_BUFFERING)

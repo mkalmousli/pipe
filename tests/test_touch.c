@@ -59,7 +59,7 @@ static PageKind top_kind(void) { return page_top(ui())->kind; }
 
 static void video(void)
 {
-    tap(360, 900);
+    tap(360, 1000);
     settle(c, 60);
     assert(top_kind() == PG_WATCH && ui()->mo.from_card && ui()->mo.fold.x > 0);
     picture("open");
@@ -106,7 +106,7 @@ static void video(void)
 
 static void picture_gestures(void)
 {
-    tap(360, 900);
+    tap(360, 1000);
     settle(c, 1800);
     i64 from = watch_position(ui());
     drag(200, 200, 500, 200, 10, false);
@@ -206,10 +206,10 @@ static void pages(void)
     assert(!ui()->mo.refreshing && ui()->store.feed.n > 0);
 
     // A menu comes from below and goes back there.
-    finger(PIPE_EV_POINTER_DOWN, 360, 900);
+    finger(PIPE_EV_POINTER_DOWN, 360, 1000);
     settle(c, 700);
     assert(ui()->menu.kind == MENU_VIDEO);
-    finger(PIPE_EV_POINTER_UP, 360, 900);
+    finger(PIPE_EV_POINTER_UP, 360, 1000);
     settle(c, 500);
     assert(ui()->menu.kind == MENU_VIDEO && ui()->mo.sheet.x == 0);
     picture("menu");

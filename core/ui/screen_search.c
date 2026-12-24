@@ -119,7 +119,7 @@ static void results(Ui *ui, Page *p, float x, float *y, float w)
         if (reached && !p->live)
             page_ask(ui, p);
     } else if (p->error) {
-        if (failure(ui, (Rect){x, *y, w, v.h * 0.8f}, p->error, p->message))
+        if (failure(ui, (Rect){x, *y, w, v.h * 0.8f}, p->error, p->message, &p->retry))
             page_retry(ui, p);
     } else if (!p->asked || p->ticket) {
         *y += placeholder_grid(ui, x, *y, w, 3);

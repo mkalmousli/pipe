@@ -5,7 +5,7 @@
 #include "ui.h"
 
 typedef struct Entry { int icon; Str label, value; bool on; int action; } Entry;
-enum { A_SAVE = 1, A_CHANNEL, A_COPY, A_BROWSER, A_FORGET, A_QUALITY, A_SPEED, A_CAPTIONS, A_CHAPTERS, A_SLEEP, A_NEXT, A_QUEUE, A_UNQUEUE, A_HIDE, A_HIDE_CHANNEL,
+enum { A_SAVE = 1, A_CHANNEL, A_COPY, A_BROWSER, A_FORGET, A_QUALITY, A_SPEED, A_CAPTIONS, A_CHAPTERS, A_SLEEP, A_NEXT, A_QUEUE, A_UNQUEUE, A_HIDE, A_HIDE_CHANNEL, A_LISTS, A_NEW_LIST,
        A_PICK = 100 };
 enum { MAX_ENTRIES = MAX_CHAPTERS + 4 };
 static const int naps[] = {0, -1, 15, 30, 45, 60, 90};
@@ -14,6 +14,7 @@ static const float speeds[] = {0.5f, 0.75f, 1, 1.25f, 1.5f, 1.75f, 2, 2.5f, 3};
 void menu_end(Ui *ui)
 {
     free(ui->menu.item);
+    free(ui->menu.names);
     ui->menu = (Menu){0};
 }
 
@@ -27,14 +28,36 @@ void menu_video(Ui *ui, const Item *it, int place, float x, float y)
     ui_need(ui, 0);
 }
 
+// A sheet from below on phones, a panel beside the button elsewhere.
+void menu_choice(Ui *ui, u64 target, const Str *names, int n, int now, Rect at)
+{
+    Buf b = {0};
+    for (int i = 0; i < n; i++) {
+        buf_add(&b, names[i].p, names[i].n);
+        buf_str(&b, i < n - 1 ? "\n" : "");
+    }
+    menu_end(ui);
+    ui->mo.sheet = (Spring){1, 0, 0};
+    ui->mo.closing = false;
+    ui->menu = (Menu){.kind = MENU_CHOICE, .names = xstrdup(b.p ? b.p : ""), .now = now, .target = target, .x = at.x + at.w / 2,
+                      .y = at.y, .back = ui->focus};
+    buf_free(&b);
+    ui->focus = 0;
+    ui_need(ui, 0);
+}
+
 void menu_open(Ui *ui, MenuKind kind)
 {
+    Item *item = kind == MENU_LISTS || kind == MENU_NEW_LIST ? ui->menu.item : NULL;   // it goes on to the next menu
+    int place = ui->menu.place;
+    if (item)
+        ui->menu.item = NULL;
     u64 back = ui->menu.kind ? ui->menu.back : ui->focus;
     float x = ui->menu.kind ? ui->menu.x : ui->plain ? ui->W - ui->in.click_x : ui->in.click_x, y = ui->menu.kind ? ui->menu.y : ui->in.click_y;
     ui->mo.sheet = (Spring){ui->menu.kind ? 0.3f : 1, 0, 0};
     ui->mo.closing = false;
     menu_end(ui);
-    ui->menu = (Menu){.kind = kind, .back = back, .x = x, .y = y};
+    ui->menu = (Menu){.kind = kind, .item = item, .place = place, .back = back, .x = x, .y = y};
     ui->focus = 0;
     ui_need(ui, 0);
 }
@@ -65,6 +88,12 @@ static Str nap_left(Ui *ui)
     return ui->sleep_at > ui->now ? nap_name(ui, (int)((ui->sleep_at - ui->now) / UINT64_C(60000000000)) + 1) : T(T_OFF);
 }
 
+// Names to choose from: nobody wants to type one with a remote.
+static Str list_name(Ui *ui, int i)
+{
+    return i == 0 ? T(T_FAVOURITES) : i == 1 ? T(T_WATCH_LATER) : topic_name(ui->lang, i - 2);
+}
+
 static int entries(Ui *ui, Entry *e)
 {
     const Menu *m = &ui->menu;
@@ -80,6 +109,8 @@ static int entries(Ui *ui, Entry *e)
             e[n++] = (Entry){IC_PLUS, T(T_QUEUE_ADD), {0}, false, A_QUEUE};
         }
         e[n++] = (Entry){saved ? IC_SAVED : IC_SAVE, T(saved ? T_REMOVE_SAVED : T_SAVE), {0}, false, A_SAVE};
+        if (!m->item->v.is_list)
+            e[n++] = (Entry){IC_LIBRARY, T(T_SAVE_TO), {0}, false, A_LISTS};
         if (m->item->v.channel_url.n)
             e[n++] = (Entry){IC_USER, T(T_GO_CHANNEL), {0}, false, A_CHANNEL};
         e[n++] = (Entry){IC_LINK, T(T_COPY_LINK), {0}, false, A_COPY};
@@ -130,6 +161,24 @@ static int entries(Ui *ui, Entry *e)
             e[n++] = (Entry){-1, nap_name(ui, naps[i]), {0}, naps[i] < 0 ? ui->sleep_end : !naps[i] && !ui->sleep_at && !ui->sleep_end,
                              A_PICK + i};
         break;
+    case MENU_LISTS:
+        for (int i = 0; i < ui->store.n_lists; i++) {
+            const Collection *l = &ui->store.lists[i];
+            e[n++] = (Entry){IC_LIBRARY, str(l->name), str(arena_fmt(&ui->frame, "%d", l->items.n)),
+                             items_find(&l->items, item_key(&m->item->v)) >= 0, A_PICK + i};
+        }
+        e[n++] = (Entry){IC_PLUS, T(T_NEW_LIST), {0}, false, A_NEW_LIST};
+        break;
+    case MENU_NEW_LIST:
+        for (int i = 0; i < 2 + UI_TOPICS; i++)
+            e[n++] = (Entry){IC_PLUS, list_name(ui, i), {0}, false, A_PICK + i};
+        break;
+    case MENU_CHOICE: {
+        Str rest = str(m->names);
+        for (int i = 0; rest.n && n < MAX_ENTRIES; i++)
+            e[n++] = (Entry){-1, str_cut(&rest, '\n'), {0}, m->now == i, A_PICK + i};
+        break;
+    }
     case MENU_KINDS:
     case MENU_NONE: break;
     }
@@ -155,6 +204,8 @@ static void act(Ui *ui, int a)
     case A_QUALITY: ui->menu_next = MENU_QUALITY; return;
     case A_SPEED: ui->menu_next = MENU_SPEED; return;
     case A_CAPTIONS: ui->menu_next = ui->w.n_tracks ? MENU_CAPTIONS : MENU_NONE; return;
+    case A_LISTS: ui->menu_next = ui->store.n_lists ? MENU_LISTS : MENU_NEW_LIST; return;
+    case A_NEW_LIST: ui->menu_next = MENU_NEW_LIST; return;
     case A_CHAPTERS: ui->menu_next = MENU_CHAPTERS; return;
     case A_SLEEP: ui->menu_next = MENU_SLEEP; return;
     case A_NEXT:
@@ -174,6 +225,15 @@ static void act(Ui *ui, int a)
     default: break;
     }
     a -= A_PICK;
+    if (m->kind == MENU_CHOICE) {
+        ui->picked = m->target;
+        ui->picked_at = a;
+    } else if (m->kind == MENU_LISTS || m->kind == MENU_NEW_LIST) {
+        int list = m->kind == MENU_LISTS ? a : store_list_new(&ui->store, list_name(ui, a));
+        bool there = list >= 0 && items_find(&ui->store.lists[list].items, item_key(&m->item->v)) >= 0;
+        if (list >= 0 && !(there && m->kind == MENU_NEW_LIST))
+            ui_toast(ui, store_list_toggle(&ui->store, list, m->item) ? T_NOW_SAVED : T_NOW_UNSAVED);
+    }
     if (m->kind == MENU_QUALITY)
         watch_quality(ui, a ? ui->w.heights[MIN(a, ui->w.n_heights) - 1] : -1);
     else if (m->kind == MENU_SPEED)
@@ -227,7 +287,9 @@ void menu_draw(Ui *ui)
     Rect r = {CLAMP(m->x - w / 2, edge, fmaxf(edge, ui->W - w - edge)), m->y, w, h + pad + bottom};
     if (sheet)
         r = (Rect){0, ui->H - r.h, w, r.h};
-    else if (m->kind != MENU_VIDEO)
+    else if (m->kind == MENU_CHOICE)
+        r.y = m->y + UX(48);
+    else if (m->kind != MENU_VIDEO && !m->item)
         r.y = m->y - r.h - UX(28);
     r.y = roundf(CLAMP(r.y, edge * !sheet, fmaxf(0, ui->H - r.h - edge * !sheet)));
     float down = sheet && touch_ui(ui) ? CLAMP(ui->mo.sheet.x, 0.f, 1.f) : 0, round = touch_ui(ui) ? UX(20) : 0;
@@ -247,11 +309,14 @@ void menu_draw(Ui *ui)
     hit(ui, ID("menu"), r, HIT_BLOCK);
     Rect view = {r.x, r.y + pad, r.w, h};
     float off = area_begin(ui, &m->scroll, view, false);
-    int chosen = 0;
+    int chosen = 0, first = 0;
+    for (int i = n - 1; i >= 0 && m->kind != MENU_VIDEO && m->kind != MENU_PLAYER && m->kind != MENU_LISTS; i--)
+        if (e[i].on)
+            first = i;   // where one chooses, it begins at what is chosen
     for (int i = 0; i < n; i++) {
         Rect line = {r.x + UX(8), view.y + (float)i * row - off, r.w - UX(16), row};
         u64 id = id_at(ID("entry"), (u64)(i + 100 * (int)m->kind));
-        u32 st = hit(ui, id, line, HIT_FOCUS | (e[i].on || !i ? HIT_FIRST : 0));
+        u32 st = hit(ui, id, line, HIT_FOCUS | (e[i].on ? HIT_ENTRY : 0) | (i == first ? HIT_FIRST : 0));
         if (st & CLICKED)
             chosen = e[i].action;
         if (!visible(ui, line))

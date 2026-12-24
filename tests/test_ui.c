@@ -35,7 +35,7 @@ static void desktop(void)
     key(c, 'c');
     settle(c, 1500);
     assert(ui_of(c)->w.paused && ui_of(c)->w.captions.n == 2000);
-    c = swap_but(c, "paused video with captions", (Rect){917, 80, 140, 640});
+    c = swap_but(c, "paused video with captions", (Rect){880, 80, 170, 640});
     assert(ui_of(c)->w.player.ops && ui_of(c)->w.paused);
     key(c, 'l');
     assert(watch_position(ui_of(c)) > 9000000);

@@ -8,7 +8,8 @@
 
 typedef enum { X_SEARCH, X_LIST, X_RESOLVE, X_COMMENTS,
                X_RELATED,      // asked with "address TAB title"
-               X_SUGGEST       // asked with "language TAB text"
+               X_SUGGEST,      // asked with "language TAB text"
+               X_EXTRA         // asked with "what TAB address", s: parts to skip, d: votes
 } XKind;
 typedef enum { XE_NONE, XE_OFFLINE, XE_UNAVAILABLE, XE_LOGIN, XE_BROKEN, XE_CANCELLED } XError;
 typedef struct XVideo {
@@ -19,6 +20,7 @@ typedef struct XVideo {
 typedef struct XComment { Str author, text, published; i64 likes; } XComment;
 typedef struct XCaption { Str lang, name, url; bool automatic; } XCaption;
 typedef struct XChapter { i64 at_s; Str title; } XChapter;
+typedef struct XSkip { i64 from_ms, to_ms; int level; } XSkip;   // 1 sponsor, 2 other advertising, 3 no content
 typedef struct XResult {         // everything points into `arena`
     u64 ticket;
     XKind kind;
@@ -31,6 +33,8 @@ typedef struct XResult {         // everything points into `arena`
     XCaption *captions; int n_captions;
     XChapter *chapters; int n_chapters;          // in order
     XComment *comments; int n_comments;
+    XSkip *skips; int n_skips;   // EXTRA, in order
+    i64 likes, dislikes;         // EXTRA, -1 unknown
     Str *words; int n_words;     // SUGGEST
     Arena arena;
 } XResult;

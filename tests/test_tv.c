@@ -206,7 +206,7 @@ static void typing(void)
     settle(c, 1500);   // results come by themselves and are not remembered as a search
     assert(!strcmp(top(c)->query, "bread") && top(c)->live && top(c)->items.n && focus_group(ui) == GROUP_KEYS);
     int before = ui->store.n_searches, pages = ui->n_pages;
-    c = swap_but(c, "while typing", (Rect){0});
+    c = swap_but(c, "while typing", (Rect){600, 120, 680, 500});   // thumbnails that were seen larger before
     ui = ui_of(c);
     assert(top(c)->live && !strcmp(ui->field.text, "bread "));
     key(c, PIPE_KEY_REWIND);
@@ -257,7 +257,7 @@ static void guessing(void)
         dump("tv-search.ppm", p);
         free(p);
     }
-    c = swap_but(c, "guessing", (Rect){0});
+    c = swap_but(c, "guessing", (Rect){600, 120, 680, 600});
     core->destroy(c);
     stop_old();
 }
@@ -274,6 +274,8 @@ static void adjusting(void)
     reach(c, PIPE_KEY_DOWN, 3);
     settle(c, 500);   // resting on a tab opens it, the focus stays
     assert(top(c)->kind == PG_SETTINGS && focus_group(ui) == GROUP_RAIL);
+    key(c, PIPE_KEY_RIGHT);
+    assert(ui->focus == id_at(ID("topic-page"), 0));
     key(c, PIPE_KEY_RIGHT);
     assert(ui->focus == ID("set-language"));
     key(c, PIPE_KEY_RIGHT);

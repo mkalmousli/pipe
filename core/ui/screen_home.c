@@ -121,6 +121,7 @@ void home_page(Ui *ui, Page *p)
     y += shelf(ui, p, 3, ID("shelf-like"), &s->shelf_like, fmt_fill(ui, T(T_BECAUSE), str(s->shelf_title)), y);
     y += heading(ui, x, y, T(T_FOR_YOU)) + UX(14);
     y = topics(ui, p, y, false) + UX(20);
+    y += sources_note(ui, x, y, w);
     if (s->feed.n) {
         bool reached = false, more = true;
         if (ui->feed.started && !feed_busy(ui)) {
@@ -135,7 +136,7 @@ void home_page(Ui *ui, Page *p)
         y += placeholder_grid(ui, x, y, w, 3);
     } else {
         Rect r = {x, y, w, fmaxf(v.y + v.h - y, UX(260))};
-        if (ui->feed.error ? failure(ui, r, ui->feed.error, NULL)
+        if (ui->feed.error ? failure(ui, r, ui->feed.error, NULL, &ui->feed_retry)
                            : message(ui, r, IC_HOME, T(T_EMPTY_FEED), T(T_EMPTY_FEED_TEXT), true))
             feed_restart(ui);
         y += r.h;

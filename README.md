@@ -24,6 +24,13 @@
   Cloudflare Stream.
 - **No account.** Subscriptions, history and saved videos stay in a file on your device.
 - **Search suggestions** come from YouTube while you type; one switch in the settings turns that off.
+- **Skips sponsors.** Parts that viewers marked in [SponsorBlock](https://sponsor.ajay.app) (data: CC BY-NC-SA 4.0) are jumped
+  over, as many kinds as you choose. pipe sends the first four letters of a hash, not which video you watch.
+- **Likes and dislikes.** The dislikes come from [Return YouTube Dislike](https://returnyoutubedislike.com), which is told the id
+  of the video you open. One switch turns that off.
+- **Your own lists.** Favourites, watch later and more, to sort, play in one go and find under Library.
+- **Any view on any device.** The TV view, four sizes and a light theme are a setting away.
+- **Tries again by itself** when the connection breaks, and says what it is waiting for and about how long.
 - **One interface** for mouse, touch and remote control.
 - **Made for a remote.** Suggestions and results appear while you type, holding OK takes a suggestion, and each setting
   changes with left and right.

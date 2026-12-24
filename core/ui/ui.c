@@ -129,10 +129,15 @@ static void draw(Ui *ui)
 static void measure(Ui *ui, const PipeFrame *f)
 {
     float u = f->scale > 0.1f && f->scale < 16 ? f->scale : 1;
-    ui->form = f->form;
-    ui->tv = f->form == PIPE_FORM_TV;
-    if (ui->tv)   // seen from three metres: the height of the screen decides, not its pixels
-        u = (float)f->height / 600;
+    static const float sizes[] = {0.92f, 1.06f, 1.2f, 1.36f}, tv_sizes[] = {0.92f, 1, 1.08f, 1.16f};
+    const Settings *set = &ui->store.set;
+    ui->form = set->view ? (u32)set->view - 1 : f->form;
+    if (ui->form == PIPE_FORM_TV && f->width < f->height)   // a phone held upright has no place for it
+        ui->form = f->form == PIPE_FORM_TV ? PIPE_FORM_TV : PIPE_FORM_TOUCH;
+    ui->tv = ui->form == PIPE_FORM_TV;
+    if (ui->tv)   // seen from three metres: the size of the screen decides, not its pixels
+        u = fminf((float)f->height / 540, (float)f->width / 860);
+    u *= (ui->tv ? tv_sizes : sizes)[CLAMP(set->size, 0, 3)];
     u64 passed = f->now_ns > ui->now ? f->now_ns - ui->now : 0;
     ui->dt = passed > UINT64_C(50000000) ? 1.f / 60 : (float)passed / 1e9f;
     ui->now = f->now_ns;

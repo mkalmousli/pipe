@@ -80,6 +80,38 @@
     X(T_BECAUSE, "Because you watched “{}”") \
     X(T_SUGGEST, "Search suggestions") \
     X(T_SUGGEST_TEXT, "What you type is sent to YouTube, which answers with suggestions.") \
+    X(T_SKIP, "Skip sponsors") \
+    X(T_SKIP_TEXT, "Jumps over what viewers marked in SponsorBlock.") \
+    X(T_SKIP_1, "Sponsors") \
+    X(T_SKIP_2, "All advertising") \
+    X(T_SKIP_3, "Ads, intros, endings") \
+    X(T_SKIPPED, "Skipped {} s") \
+    X(T_VOTES, "Likes and dislikes") \
+    X(T_VOTES_TEXT, "Asks Return YouTube Dislike about each video you open.") \
+    X(T_SIZE, "Size") \
+    X(T_SIZE_TEXT, "Of texts, pictures and buttons.") \
+    X(T_VIEW, "View") \
+    X(T_VIEW_TEXT, "TV has big pictures and works with arrows alone. It needs a wide screen.") \
+    X(T_VIEW_DESKTOP, "Desktop") \
+    X(T_VIEW_TOUCH, "Touch") \
+    X(T_VIEW_TV, "TV") \
+    X(T_HOME_SEARCH, "Home and search") \
+    X(T_SAVE_TO, "Save to a list") \
+    X(T_NEW_LIST, "New list") \
+    X(T_WATCH_LATER, "Watch later") \
+    X(T_FAVOURITES, "Favourites") \
+    X(T_DELETE_LIST, "Delete list") \
+    X(T_PLAY_ALL, "Play all") \
+    X(T_SORT_NEW, "Added last") \
+    X(T_SORT_TITLE, "Title") \
+    X(T_SORT_CHANNEL, "Channel") \
+    X(T_SORT_LENGTH, "Shortest first") \
+    X(T_RETRY_IN, "Trying again in {} s") \
+    X(T_STAGE_FIND, "Finding the video") \
+    X(T_STAGE_OPEN, "Opening") \
+    X(T_STAGE_BUFFER, "Loading") \
+    X(T_ABOUT_SECONDS, "about {} s") \
+    X(T_SOURCES, "Looking for videos  {}") \
     X(T_NOW, "just now") \
     X(T_VOLUME, "Volume") \
     X(T_MINUTES_AGO, "{} minute ago|{} minutes ago") X(T_HOURS_AGO, "{} hour ago|{} hours ago") \

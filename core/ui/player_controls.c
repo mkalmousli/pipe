@@ -37,6 +37,11 @@ static void scrub_bar(Ui *ui, float x, float cy, float w)
     for (int i = 1; i < k->n_chapters; i++)   // the first one begins with the video
         if (k->chapters[i].at_us < all)
             gfx_rect(ui->g, (Rect){x + part_of(k->chapters[i].at_us, all) * w - UX(1), y, UX(2), h}, 0, 0x000000b0);
+    for (int i = 0; i < k->n_skips; i++) {
+        float a = part_of(k->skips[i].from_us, all) * w, b = part_of(k->skips[i].to_us, all) * w;
+        if (k->skips[i].level <= ui->store.set.skip)
+            gfx_rect(ui->g, (Rect){x + a, y, fmaxf(b - a, UX(2)), h}, 0, 0x35d07fff);
+    }
     float d = UX(12 + 5 * up);
     if (st & FOCUSED)
         gfx_rect(ui->g, (Rect){x + now - d, cy - d, 2 * d, 2 * d}, d, 0xffffff50);

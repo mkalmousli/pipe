@@ -58,7 +58,9 @@ Every press counts; tests/test_tv.c measures the letters.
 
 - OK held: the menu of a card, or on a letter the best suggestion. Back: to the letters or the top, then the rail, then out.
 - Resting on a tab opens it. Right leads back to where the viewer was. The letters are a ring, no edge is a dead end.
-- Settings change with left and right (`HIT_ADJUST`). An arrow held while seeking gets faster.
+- Settings are pages by topic (`topics` in screen_settings.c); resting on a topic shows its page. A setting with several
+  values opens a list (`menu_choice`, the answer comes with `dropdown_picked`) and changes
+  with left and right (`HIT_ADJUST`). An arrow held while seeking gets faster.
 - Typing looks results up after a pause of 0.9 s (`live_search`). Suggestions come only from what is on the device.
 
 ## Working without a network
@@ -88,3 +90,9 @@ own and are left out of the grid.
 only while "Search suggestions" is on in the settings. On a TV the row above the letters holds the ones that probably
 follow (`next_letters`); after one of them the focus is on the next guess. Results appear for the likely meaning while
 the last word is unfinished.
+
+## Below a video
+Phones and TVs show one section at a time, `Page.tab`: up next, comments, about. On the desktop everything is in sight. A
+comment that names a moment leads there. `extras.c` holds what makes watching smoother: `watch_skip` jumps over a part once,
+so going back into it shows it; `retry_due` tries again after 3, 8, 20 and 45 s; `loading_note` tells the stage and the time
+the last videos needed (`Settings.load_ms`).

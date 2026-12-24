@@ -19,7 +19,7 @@ float bar_h(const Ui *ui)
 
 float rail_w(const Ui *ui)
 {
-    return ui->wide ? UX(ui->tv ? 116 : 84) + ui->in_l : 0;
+    return ui->wide ? UX(ui->tv ? 92 : 84) + ui->in_l : 0;
 }
 
 static float header_h(const Ui *ui)
@@ -77,7 +77,7 @@ static void tab(Ui *ui, int i, Rect r)
 
 static void rail(Ui *ui)
 {
-    float w = UX(ui->tv ? 84 : 84), x = ui->in_l + UX(ui->tv ? 24 : 0), y = ui->in_t + UX(ui->tv ? 32 : 20);
+    float w = UX(ui->tv ? 84 : 84), x = ui->in_l + UX(ui->tv ? 8 : 0), y = ui->in_t + UX(ui->tv ? 32 : 20);
     draw_mark(ui, x + (w - UX(32)) / 2, y, UX(32));
     y += UX(ui->tv ? 64 : 56);
     ui->group = GROUP_RAIL;
@@ -107,7 +107,7 @@ static void header(Ui *ui)
         gfx_rect(ui->g, (Rect){rail_w(ui), h - 1, ui->W, 1}, 0, ui->t->line);
     hit(ui, ID("header"), (Rect){0, 0, ui->W, h}, HIT_BLOCK);
     ui->group = GROUP_HEADER;
-    bool back = ui->n_pages > 1 && (ui->wide || top->kind == PG_LIST || top->kind == PG_SEARCH);
+    bool back = ui->n_pages > 1 && (ui->wide || top->kind == PG_LIST || top->kind == PG_SEARCH || (top->kind == PG_SETTINGS && top->tab));
     if (back && icon_button(ui, ID("back"), x + UX(22), cy, 44, IC_BACK, ui->t->text, HIT_QUIET))
         nav_back(ui, false);
     if (ui->wide) {
@@ -119,7 +119,7 @@ static void header(Ui *ui)
     } else {
         float from = back ? x + UX(52) : ui->pad;
         Str title = top->kind == PG_LIBRARY    ? T(T_LIBRARY)
-                    : top->kind == PG_SETTINGS ? T(T_SETTINGS)
+                    : top->kind == PG_SETTINGS ? settings_title(ui, top)
                     : top->about               ? top->about->v.title
                                                : T(T_APP);
         if (top->kind == PG_HOME) {
@@ -173,8 +173,8 @@ void shell_tabs(Ui *ui)
 
 void shell_over(Ui *ui)
 {
-    menu_draw(ui);
     toast(ui);
+    menu_draw(ui);
 }
 
 void shell_draw(Ui *ui)

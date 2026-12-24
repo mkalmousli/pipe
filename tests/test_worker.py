@@ -211,6 +211,16 @@ def beside():
     check(w.beside_items({'onResponseReceivedEndpoints': [box('a'), box('c')]}, items, 'me') is None and len(items) == 3, items)
 
 
+def sponsors():
+    def part(a, b, kind='sponsor', act='skip'):
+        return {'segment': [a, b], 'category': kind, 'actionType': act}
+    answer = [{'videoID': 'other', 'segments': [part(1, 9)]},
+              {'videoID': 'abc', 'segments': [part(30, 40.5, 'intro'), part(5, 9), part(1, 2, 'sponsor', 'mute'), part(3, 3.2),
+                                              part('a', 4), part(7, 9, 'poi'), {}, {'segment': None}]}, None, 7]
+    check(w.skips(answer, 'abc') == [{'from': 5000, 'to': 9000, 'level': 1}, {'from': 30000, 'to': 40500, 'level': 3}], w.skips(answer, 'abc'))
+    check(w.skips({}, 'abc') == [] and w.skips(None, 'abc') == [])
+
+
 def protocol(folder):
     old, other = folder / 'cache' / '2020.01.01', folder / 'cache' / 'images'
     for d in (old, other):
@@ -316,6 +326,7 @@ units()
 
 
 beside()
+sponsors()
 for test in (protocol, damage):
     with tempfile.TemporaryDirectory(prefix='pipe-worker-') as d:
         test(pathlib.Path(d))

@@ -174,6 +174,7 @@ static void surface(Ui *ui, Rect r)
     player_picture(ui, r, 0);
     float v = anim(ui, ID("controls"), controls_up(ui) && !w->next_at && !w->error ? 1 : 0, 160);
     captions_draw(ui, r, UX(16) + UX(ui->tv ? 120 : 76) * v);
+    loading_note(ui, r);
     flash(ui, r);
     finger_note(ui, r);
     if (st & CLICKED)
@@ -182,7 +183,7 @@ static void surface(Ui *ui, Rect r)
         gfx_rect(ui->g, r, 0, 0x000000c8);
         const Theme *before = ui->t;
         ui->t = &theme_dark;
-        if (failure(ui, inset(r, UX(16), UX(8)), w->error, w->message))
+        if (failure(ui, inset(r, UX(16), UX(8)), w->error, w->message, &w->retry))
             watch_retry(ui);
         ui->t = before;
         ui->group = GROUP_CONTROLS;

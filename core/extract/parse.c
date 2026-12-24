@@ -139,6 +139,19 @@ XResult *xr_parse(u64 ticket, XKind kind, const J *j)
         chapters(r, json_get(j, "chapters"));
         return r;
     }
+    if (kind == X_EXTRA) {
+        const J *list = json_get(j, "skips");
+        int count = length(list, 60);
+        r->skips = arena_alloc(a, mul_size((size_t)count, sizeof(*r->skips)));
+        for (const J *s = count ? list->child : NULL; s && r->n_skips < count; s = s->next) {
+            XSkip k = {json_int(s, "from", -1), json_int(s, "to", -1), (int)CLAMP(json_int(s, "level", 3), 1, 3)};
+            if (k.from_ms >= 0 && k.to_ms > k.from_ms && k.to_ms < INT64_C(1000000000))
+                r->skips[r->n_skips++] = k;
+        }
+        r->likes = json_int(j, "likes", -1);
+        r->dislikes = json_int(j, "dislikes", -1);
+        return r;
+    }
     if (kind == X_SUGGEST) {
         const J *words = json_get(j, "words");
         int count = length(words, 20);

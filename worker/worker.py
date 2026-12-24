@@ -28,7 +28,11 @@ MEMORY = 1536 << 20       # per process, so a runaway cannot take the machine do
 SESSION_S = 900           # how long an open list or a resolved video is remembered
 PROBE_VIDEOS = ('aqz-KE-bpKQ', 'jNQXAC9IVRw', 'dQw4w9WgXcQ')
 YOUTUBE = re.compile(r'https?://(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)(?:[/?#]|$)', re.I)
+YOUTUBE_ID = re.compile(r'(?:[?&]v=|/)([\w-]{11})(?:$|[?&/#])')
 WATCH = 'https://www.youtube.com/watch?v='
+SPONSOR = 'https://sponsor.ajay.app/api/skipSegments/'
+VOTES = 'https://returnyoutubedislikeapi.com/votes?videoId='
+SKIPS = {'sponsor': 1, 'selfpromo': 2, 'interaction': 2, 'intro': 3, 'outro': 3, 'preview': 3, 'music_offtopic': 3}
 SUGGEST = 'https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&'
 
 
@@ -673,8 +677,7 @@ class Site:
     def near(self, url, title, offset, count):
         """What the site itself shows beside a video. Where that is unknown, a search for its title comes close."""
         if YOUTUBE.match(url or ''):
-            parts = urllib.parse.urlsplit(url)
-            found = re.search(r'(?:^|[?&/]|v=)([\w-]{11})(?:$|[?&/])', parts.path + '?' + parts.query)
+            found = YOUTUBE_ID.search(url)
             try:
                 if found:
                     answer = self.beside(found[1], offset, count)
@@ -708,6 +711,36 @@ class Site:
         self.remember(self.nearby, video_id, entry, 40)
         return {'items': entry['items'][offset:offset + count],
                 'more': len(entry['items']) > offset + count or entry['token'] is not None}
+
+    def get_json(self, url):
+        ydl = self.borrow('suggest')
+        with ydl.urlopen(url) as r:
+            answer = json.loads(r.read(MAX_LINE * 4))
+        self.give_back('suggest', ydl)
+        return answer
+
+    def extra(self, url, what):
+        """What viewers know about a video: parts to skip (SponsorBlock) and votes (Return YouTube Dislike). SponsorBlock
+        only learns the first letters of a hash, not which video it is."""
+        out = {'skips': [], 'likes': -1, 'dislikes': -1}
+        found = YOUTUBE_ID.search(url or '') if YOUTUBE.match(url or '') else None
+        if not found:
+            return out
+        ident = found[1]
+        if 's' in what:
+            try:
+                head = hashlib.sha256(ident.encode()).hexdigest()[:4]
+                names = urllib.parse.quote(json.dumps(list(SKIPS)))
+                out['skips'] = skips(self.get_json(f'{SPONSOR}{head}?categories={names}'), ident)
+            except Exception as e:
+                log(f'no parts to skip: {type(e).__name__}')        # 404: nobody marked anything
+        if 'd' in what:
+            try:
+                votes = self.get_json(VOTES + ident)
+                out['likes'], out['dislikes'] = number(votes.get('likes')), number(votes.get('dislikes'))
+            except Exception as e:
+                log(f'no votes: {type(e).__name__}')
+        return out
 
     def suggest(self, query, lang):
         """Empty when anything goes wrong: nobody waits for this."""
@@ -923,6 +956,17 @@ class OpenList:
         return page, bool(page) and (len(self.items) > offset + count or not self.ended) and want < MAX_ENTRIES
 
 
+def skips(answer, ident):
+    out = []
+    for video in answer if isinstance(answer, list) else []:
+        for s in video.get('segments') or [] if isinstance(video, dict) and video.get('videoID') == ident else []:
+            part, level = s.get('segment'), SKIPS.get(s.get('category'))
+            if (level and s.get('actionType', 'skip') == 'skip' and isinstance(part, list) and len(part) == 2
+                    and all(isinstance(t, (int, float)) for t in part) and part[1] - part[0] >= 1):
+                out.append({'from': int(part[0] * 1000), 'to': int(part[1] * 1000), 'level': level})
+    return sorted(out, key=lambda s: s['from'])[:60]
+
+
 def find_all(tree, name, out):
     if isinstance(tree, dict):
         for key, value in tree.items():
@@ -1037,6 +1081,8 @@ class Server:
             return site.comment_page(r.get('url'), offset, count)
         if op == 'related':
             return site.near(r.get('url'), r.get('title'), offset, count)
+        if op == 'extra':
+            return site.extra(r.get('url'), str(r.get('what')))
         if op == 'suggest':
             return site.suggest(r.get('q'), r.get('lang'))
         if op == 'probe':
@@ -1066,7 +1112,7 @@ class Server:
                 log('ignored a request with an id that is in use')
                 return
             self.jobs[ident] = job
-        (self.quick if request.get('op') == 'suggest' else self.queue).put(job)
+        (self.quick if request.get('op') in ('suggest', 'extra') else self.queue).put(job)
 
 
 def limit_memory():

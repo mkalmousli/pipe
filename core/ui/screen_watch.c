@@ -27,16 +27,35 @@ static float actions(Ui *ui, float x, float y, float w)
         if (sw > 0 && button(ui, ID("sub"), (Rect){bx, y, sw, h}, sub ? IC_CHECK : -1, sub_label, sub ? BTN_ON : BTN_FILLED, 0))
             ui_toast(ui, store_toggle_sub(&ui->store, v) ? T_NOW_SUBSCRIBED : T_NOW_UNSUBSCRIBED);
     }
-    float save = button_w(ui, IC_SAVE, save_label), copy = button_w(ui, IC_LINK, T(T_COPY_LINK));
+    float save = button_w(ui, IC_SAVE, save_label) + UX(8) + h, copy = button_w(ui, IC_LINK, T(T_COPY_LINK));
     bool beside = ui->wide && w > UX(620);
     if (!beside)
         y += h + UX(12);
     float bx = beside ? x + w - save - copy - UX(8) : x;
-    if (button(ui, ID("save"), (Rect){bx, y, save, h}, saved ? IC_SAVED : IC_SAVE, save_label, saved ? BTN_ON : BTN_PLAIN, 0))
+    if (button(ui, ID("save"), (Rect){bx, y, save - UX(8) - h, h}, saved ? IC_SAVED : IC_SAVE, save_label, saved ? BTN_ON : BTN_PLAIN, 0))
         ui_toast(ui, store_toggle_saved(&ui->store, k->video) ? T_NOW_SAVED : T_NOW_UNSAVED);
+    Rect more = {bx + save - h, y, h, h};   // into a list
+    if (button(ui, ID("save-to"), more, IC_PLUS, S(""), BTN_PLAIN, 0)) {
+        menu_video(ui, k->video, 0, more.x + h / 2, more.y + h);
+        ui->menu.kind = ui->store.n_lists ? MENU_LISTS : MENU_NEW_LIST;
+    }
     if (button(ui, ID("copy"), (Rect){bx + save + UX(8), y, copy, h}, IC_LINK, T(T_COPY_LINK), BTN_PLAIN, 0)) {
         ui->host->set_clipboard(ui->host, v->url.p);
         ui_toast(ui, T_COPIED);
+    }
+    if (k->likes >= 0 || k->dislikes >= 0) {
+        float lx = beside ? x : bx + save + copy + UX(24), cy = beside ? y + h + UX(24) : y + h / 2;
+        const struct { Icon icon; i64 n; } votes[] = {{IC_LIKE, k->likes}, {IC_DISLIKE, k->dislikes}};
+        if (!beside && lx + UX(150) > x + w)
+            lx = x, cy = y + h + UX(24);
+        for (int i = 0; i < 2; i++) {
+            if (votes[i].n < 0)
+                continue;
+            draw_icon(ui, votes[i].icon, lx + UX(10), cy, UX(20), ui->t->text2);
+            lx += UX(28);
+            lx += draw_text(ui, FONT_BOLD, TS_LABEL, lx, cy - text_h(ui, FONT_BOLD, TS_LABEL) / 2, ui->t->text, fmt_count(ui, votes[i].n)) + UX(18);
+        }
+        y = fmaxf(y, cy + UX(14) - h);
     }
     return y + h - top;
 }
@@ -68,12 +87,40 @@ static float description(Ui *ui, float x, float y, float w)
     return r.h;
 }
 
-static float comments(Ui *ui, float x, float y, float w)
+// "4:12 is where it clicked for me": the first time in a text, in seconds, or -1.
+static i64 time_in(const char *s)
+{
+    for (const char *p = s; *p; p++) {
+        if (*p < '0' || *p > '9' || (p > s && ((p[-1] >= '0' && p[-1] <= '9') || p[-1] == ':' || p[-1] == '.')))
+            continue;
+        i64 all = 0, part = 0;
+        int parts = 0, digits = 0;
+        const char *q = p;
+        for (;; q++) {
+            if (*q >= '0' && *q <= '9' && digits < 3) {
+                part = part * 10 + (*q - '0');
+                digits++;
+            } else if (*q == ':' && digits && parts < 2 && q[1] >= '0' && q[1] <= '9' && (!parts || digits == 2)) {
+                all = (all + part) * 60;
+                part = digits = 0;
+                parts++;
+            } else {
+                break;
+            }
+        }
+        if (parts && digits == 2 && part < 60)
+            return all + part;
+    }
+    return -1;
+}
+
+static float comments(Ui *ui, float x, float y, float w, bool titled)
 {
     Watch *k = &ui->w;
     float top = y, d = UX(36), tx = x + d + UX(12), tw = w - d - UX(12);
-    y += heading(ui, x, y, T(T_COMMENTS)) + UX(16);
-    if (!k->comments_asked && y < ui->H * 1.2f && (k->player.ops || k->final))
+    if (titled)
+        y += heading(ui, x, y, T(T_COMMENTS)) + UX(16);
+    if (!k->comments_asked && (!titled || y < ui->H * 1.2f) && (k->player.ops || k->final))
         watch_comments(ui);
     if (k->comments_w != w) {
         for (int i = 0; i < k->n_comments; i++)
@@ -89,7 +136,16 @@ static float comments(Ui *ui, float x, float y, float w)
         Rect r = {x, y, w, c->h - UX(12)};
         // Text is something to stop at with a remote, or the rest of the page could not be reached.
         if (y < 2 * ui->H && y + c->h > -ui->H)
-            hit(ui, id_at(ID("comment"), (u64)i), r, HIT_QUIET | (ui->tv ? HIT_FOCUS : 0));
+        {
+            i64 at = time_in(c->text);
+            u32 st = hit(ui, id_at(ID("comment"), (u64)i), r, HIT_QUIET | (ui->tv ? HIT_FOCUS : 0));
+            if (at >= 0)   // a tap goes to that moment
+                draw_text_right(ui, FONT_BOLD, TS_SMALL, x + w, y, ui->t->accent_text, str(arena_fmt(&ui->frame, "▶ %s", fmt_time(ui, at).p)));
+            if (at >= 0 && (st & CLICKED)) {
+                watch_seek(ui, at * 1000000);
+                scroll_to(&page_top(ui)->scroll, 0);
+            }
+        }
         if (visible(ui, r)) {
             avatar(ui, x + d / 2, y + d / 2, d / 2, str(c->author));
             float used = draw_line(ui, FONT_BOLD, TS_SMALL, tx, y, tw * 0.6f, ui->t->text, str(c->author));
@@ -165,6 +221,37 @@ static float details(Ui *ui, float x, float y, float w)
     return y - top;
 }
 
+// One tap to what is below a video, without scrolling past everything else.
+static float sections(Ui *ui, Page *p, float x, float y, float w)
+{
+    static const TextId names[] = {T_UP_NEXT, T_COMMENTS, T_ABOUT};
+    float top = y, cx = x;
+    int group = ui->group;
+    ui->group = GROUP_PAGE + 1;
+    p->tab = CLAMP(p->tab, 0, 2);
+    for (int i = 0; i < COUNT(names); i++)
+        if (chip(ui, id_at(ID("section"), (u64)i), &cx, y, T(names[i]), p->tab == i, true)) {
+            p->tab = i;
+            ui_need(ui, 0);
+        }
+    ui->group = group;
+    y += UX(56);
+    if (p->tab == 1) {
+        y += comments(ui, x, y, fminf(w, UX(900)), false);
+    } else if (p->tab == 2) {
+        y += ui->w.description ? description(ui, x, y, fminf(w, UX(900))) : 0;
+    } else if (ui->tv && ui->w.related.n) {
+        if (ui->store.queue.n) {
+            y += heading(ui, x, y, T(T_QUEUE)) + UX(16);
+            y += cards_grid(ui, ID("queue"), &ui->store.queue, x, y, w, CARD_QUEUE, false, NULL) + UX(16);
+        }
+        y += cards_grid(ui, ID("related"), &ui->w.related, x, y, w, CARD_FEED, false, NULL);
+    } else {
+        y += related(ui, x, y, w);
+    }
+    return y - top;
+}
+
 // On a TV the picture always fills the screen; the page slides over it.
 static void tv_page(Ui *ui, Page *p)
 {
@@ -180,11 +267,9 @@ static void tv_page(Ui *ui, Page *p)
         gfx_rect(ui->g, v, 0, with_alpha(ui->t->bg, 0.94f * shade));
     float y = v.y + v.h + UX(24) - off, top = y;
     if (controls_up(ui) && !ui->w.error && !ui->w.next_at) {
-        float left = w * 0.56f, side = w - left - UX(40);
-        float a = details(ui, x, y, left);
-        a += comments(ui, x, y + a, left);
-        float b = related(ui, x + left + UX(40), y, side);
-        y += fmaxf(a, b);
+        y += draw_box(ui, FONT_BOLD, TS_TITLE, (Rect){x, y, w, UX(120)}, ui->t->text, ui->w.video->v.title, 2, true) + UX(14);
+        y += actions(ui, x, y, w) + UX(20);
+        y += sections(ui, p, x, y, w);
         // Once the focus is in the text, the text gets most of the screen.
         for (int i = from; i < ui->n_hits; i++)
             if (ui->hits[i].id == ui->focus && ui->hits[i].group == GROUP_PAGE && p->scroll.target < v.h * 0.72f)
@@ -226,13 +311,15 @@ void watch_page(Ui *ui, Page *p)
         player_draw(ui, (Rect){x, y, beside ? w : pw, h});
         y += h + UX(20);
     }
-    float left = y + details(ui, x, y, w), right = top;
+    float left, right = top;
     if (beside) {
+        left = y + details(ui, x, y, w);
         right += related(ui, x + w + UX(32), top, side);
-        left += comments(ui, x, left, w);
+        left += comments(ui, x, left, w, true);
     } else {
-        left += related(ui, x, left, w) + UX(28);
-        left += comments(ui, x, left, w);
+        left = y + draw_box(ui, FONT_BOLD, TS_HEAD, (Rect){x, y, w, UX(120)}, ui->t->text, ui->w.video->v.title, 3, true) + UX(14);
+        left += actions(ui, x, left, w) + UX(18);
+        left += sections(ui, p, x, left, w);
     }
     area_end(ui, fmaxf(left, right) - top + UX(56));
 }

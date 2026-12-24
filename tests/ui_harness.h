@@ -200,6 +200,11 @@ static void *swap_but(void *old, const char *where, Rect soft)
     q = json_parse(&m, (Str){again.state, again.state_len});
     assert(o && q && json_get(o, "pages")->count == json_get(q, "pages")->count);
     const char *s1 = strstr(h.state, "\"store\""), *s2 = strstr(again.state, "\"store\"");
+    if (s1 && s2 && strcmp(s1, s2)) {
+        int at = 0;
+        while (s1[at] == s2[at]) at++;
+        fprintf(stderr, "%s: the state changed\n%.160s\n%.160s\n", where, s1 + MAX(at - 60, 0), s2 + MAX(at - 60, 0));
+    }
     assert(s1 && s2 && !strcmp(s1, s2));
     arena_free(&m);
     free(a);

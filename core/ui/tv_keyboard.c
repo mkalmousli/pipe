@@ -4,6 +4,7 @@
 //   - OK held on any key takes the best suggestion, a word at a time
 //   - results appear by themselves after a short pause, there is no need to walk to the search key
 //   - remotes with media keys have delete, space and search under rewind, forward and play
+#include <math.h>
 #include <string.h>
 
 #include "ui.h"
@@ -78,14 +79,14 @@ static bool wide_key(Ui *ui, const char *name, Rect r, int icon, Str label, bool
 }
 
 // The place is always there, so that the letters below never move.
-static void likely(Ui *ui, float x, float y, float k, float gap, const Str *offers, int n)
+static void likely(Ui *ui, float x, float y, float kw, float k, float gap, const Str *offers, int n)
 {
     Str next[NEXT_LETTERS];
     int count = next_letters(ui, str(ui->field.text), offers, n, next);
     bool here = false;
     for (int i = 0; i < NEXT_LETTERS; i++) {
         u64 id = id_at(ID("likely"), (u64)i);
-        Rect r = {x + (float)i * (k + gap), y, k, k};
+        Rect r = {x + (float)i * (kw + gap), y, kw, k};
         here |= ui->focus == id;
         if (i >= count) {
             gfx_rect(ui->g, r, UX(10), with_alpha(ui->t->raised, 0.35f));
@@ -94,7 +95,7 @@ static void likely(Ui *ui, float x, float y, float k, float gap, const Str *offe
         u32 st = key(ui, id, r, 0, offers[0]);
         gfx_rect(ui->g, r, UX(10), with_alpha(ui->t->accent, st & (HOT | FOCUSED) ? 0.4f : 0.2f));
         if (next[i].p[0] == ' ')
-            gfx_rect(ui->g, (Rect){r.x + k * 0.28f, r.y + k * 0.62f, k * 0.44f, UX(3)}, UX(1.5f), ui->t->accent_text);
+            gfx_rect(ui->g, (Rect){r.x + kw * 0.28f, r.y + k * 0.62f, kw * 0.44f, UX(3)}, UX(1.5f), ui->t->accent_text);
         else
             draw_text_mid(ui, FONT_BOLD, TS_HEAD, r, ui->t->accent_text, next[i]);
         if (st & CLICKED) {
@@ -108,20 +109,25 @@ static void likely(Ui *ui, float x, float y, float k, float gap, const Str *offe
 
 float tv_keyboard(Ui *ui, float x, float y, const Str *offers, int n_offers)
 {
-    float k = UX(44), gap = UX(6), w = COLS * (k + gap) - gap;
     Str offer = n_offers ? offers[0] : S("");
     int group = ui->group, second = ui_second_language(ui);
     ui->group = GROUP_KEYS;
     if (ui->key_layer == 1 && second < 0)
         ui->key_layer = 0;
+    const char *keys = ui->key_layer == 2 ? "1234567890.-/:&'?+" : letters(ui->key_layer ? second : ui->lang);
+    const char *end = keys + strlen(keys);
+    int total = 0;
+    for (const char *p = keys; p < end; total++)
+        utf8_next(&p, end);
+    // Everything has to fit on the screen, at every size.
+    float rows = (float)((total + COLS - 1) / COLS + 1), gap = UX(6), rest = ui->H - y - UX(48 + 14 + 12 + 2 * 46 + 50);
+    float k = CLAMP(floorf(rest / rows) - gap, UX(24), UX(44)), w = COLS * (UX(44) + gap) - gap, kw = UX(44);
     Rect box = {x, y, w, UX(48)};
     gfx_rect(ui->g, box, UX(12), ui->t->surface);
     field_draw(ui, inset(box, UX(14), 0), TS_BODY);
     y += UX(48 + 14);
-    likely(ui, x, y, k, gap, offers, n_offers);
+    likely(ui, x, y, kw, k, gap, offers, n_offers);
     y += k + UX(12);
-    const char *keys = ui->key_layer == 2 ? "1234567890.-/:&'?+" : letters(ui->key_layer ? second : ui->lang);
-    const char *end = keys + strlen(keys);
     int n = 0;
     const char *first = keys;
     bool leftwards = (utf8_next(&first, end) == 0x627) != ui->mirror;   // Arabic is read from the right
@@ -131,7 +137,7 @@ float tv_keyboard(Ui *ui, float x, float y, const Str *offers, int n_offers)
         utf8_next(&p, end);
         Str s = {from, (size_t)(p - from)};
         int column = leftwards ? COLS - 1 - n % COLS : n % COLS;
-        Rect r = {x + (float)column * (k + gap), y + (float)(n / COLS) * (k + gap), k, k};
+        Rect r = {x + (float)column * (kw + gap), y + (float)(n / COLS) * (k + gap), kw, k};
         u32 st = key(ui, id_at(ID("letter"), (u64)(ui->key_layer * 100 + n)), r, n || finished ? 0 : HIT_FIRST, offer);
         gfx_rect(ui->g, r, UX(10), st & (HOT | FOCUSED) ? ui->t->hover : ui->t->raised);
         draw_text_mid(ui, FONT_BOLD, TS_HEAD, r, ui->t->text, s);

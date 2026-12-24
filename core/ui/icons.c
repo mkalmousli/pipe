@@ -212,6 +212,12 @@ void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
     case IC_RIGHT: PATH(9.5f, 6, 15.5f, 12, 9.5f, 18); break;
     case IC_DOWN: PATH(6, 9.5f, 12, 15.5f, 18, 9.5f); break;
     case IC_UP: PATH(6, 14.5f, 12, 8.5f, 18, 14.5f); break;
+    case IC_LIKE:
+        PATH(7.5f, 10.5f, 11.5f, 3.5f, 13.5f, 5, 13, 9.5f, 19.5f, 9.5f, 18, 19.5f, 7.5f, 19.5f, 7.5f, 10.5f, 3.5f, 10.5f, 3.5f, 19.5f, 7.5f, 19.5f);
+        break;
+    case IC_DISLIKE:
+        PATH(7.5f, 13.5f, 11.5f, 20.5f, 13.5f, 19, 13, 14.5f, 19.5f, 14.5f, 18, 4.5f, 7.5f, 4.5f, 7.5f, 13.5f, 3.5f, 13.5f, 3.5f, 4.5f, 7.5f, 4.5f);
+        break;
     case IC_USER:
         box(&p, 8, 3.5f, 8, 8, 4, false);
         arc(&p, 12, 21, 7.2f, -2.95f, -0.19f);

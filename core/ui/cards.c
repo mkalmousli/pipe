@@ -6,7 +6,7 @@
 
 int grid_columns(const Ui *ui, float w)
 {
-    float gap = UX(20), least = UX(ui->tv ? 228 : 288);
+    float gap = UX(20), least = UX(ui->tv ? 236 : 288);
     return CLAMP((int)((w + gap) / (least + gap)), 1, 8);
 }
 
@@ -129,7 +129,7 @@ float cards_grid(Ui *ui, u64 id, const Items *l, float x, float y, float w, int 
 
 float cards_row(Ui *ui, u64 id, const Items *l, Scroll *s, float y, int place)
 {
-    float gap = UX(16), cw = UX(ui->tv ? 228 : ui->wide ? 272 : 232), h = card_h(ui, cw);
+    float gap = UX(16), cw = UX(ui->tv ? 252 : ui->wide ? 288 : 248), h = card_h(ui, cw);
     Rect view = {ui->view.x, y - UX(8), ui->view.w, h + UX(16)};
     int group = ui->group;
     ui->group = (int)(id % 100000) + GROUP_PAGE + 1;
