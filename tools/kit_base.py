@@ -44,8 +44,18 @@ def download(name):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     print(f"  fetching {url}", flush=True)
     request = urllib.request.Request(url, headers={"User-Agent": "pipe-kit"})
-    with urllib.request.urlopen(request, timeout=120) as r, open(path + ".part", "wb") as f:
-        shutil.copyfileobj(r, f, 1 << 20)
+    for left in reversed(range(6)):   # servers are busy at times, above all for the shared addresses of CI machines
+        try:
+            with urllib.request.urlopen(request, timeout=120) as r, open(path + ".part", "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            break
+        except OSError as e:
+            if not left or getattr(e, "code", 500) in (401, 403, 404, 410):
+                raise
+            print(f"  {e}, trying again", flush=True)
+            # The hash decides what is accepted, so any mirror will do.
+            request.full_url = request.full_url.replace("//repo1.maven.org/", "//maven-central.storage-download.googleapis.com/")
+            time.sleep(4 * (6 - left))
     got = sha256(path + ".part")
     if got != want:
         os.unlink(path + ".part")

@@ -111,6 +111,30 @@ float gfx_text_width(Gfx *g, FontId f, float px, Str s)
     return text(g,f,px,0,0,0,s,false);
 }
 
+// Measuring asks for the fonts exactly as drawing does, with letters already joined and in order.
+bool gfx_fonts_ready(Gfx *g, Str all, size_t *at)
+{
+    enum { AT_ONCE = 4000, RUN = 60 };
+    const char *p = all.p + MIN(*at, all.n), *end = all.p + all.n;
+    for (int n = 0; p < end && n < AT_ONCE && !font_fallback_busy(g->fonts->fallback);) {
+        const char *from = NULL, *to = p;
+        for (int run = 0; p < end && run < RUN && n < AT_ONCE; n++) {   // ours covers everything below U+0250
+            u32 cp = utf8_next(&p, end);
+            if (cp >= 0x250) {
+                from = from ? from : to;
+                run++;
+            } else if (from) {
+                break;
+            }
+            to = p;
+        }
+        if (from)
+            gfx_text_width(g, FONT_REGULAR, 16, (Str){from, (size_t)(to - from)});
+        *at = (size_t)(p - all.p);
+    }
+    return p == end && !font_fallback_busy(g->fonts->fallback);
+}
+
 float gfx_text(Gfx *g, FontId f, float px, float x, float y, Color c, Str s)
 {
     return text(g,f,px,x,y,c,s,true);

@@ -17,7 +17,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends clang-18 lld-18 llvm-18 ninja-build meson libx11-dev libxi-dev \
             libxss-dev libxcursor-dev libgl-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri libasound2-dev libpulse-dev \
-            libssl-dev libjpeg-dev zlib1g-dev fonts-noto-core fonts-noto-color-emoji fonts-noto-cjk ffmpeg gnupg
+            libssl-dev libjpeg-dev libpng-dev zlib1g-dev fonts-noto-core fonts-noto-color-emoji fonts-noto-cjk ffmpeg gnupg
           sudo sysctl -w vm.mmap_rnd_bits=28   # TSan
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: ~/.cache/pipe-kit, key: "kit-linux-24.04-${{ hashFiles('tools/kit*') }}" }

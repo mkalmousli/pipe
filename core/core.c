@@ -23,6 +23,7 @@ typedef struct Core {
     Ui *ui;
     Buf state;            // what snapshot and handoff point to
     u64 prepared_at, pictures_at;
+    size_t fonts_at;      // how much of the state was looked through for letters that need another font
     bool images, adopted, given;
 } Core;
 
@@ -79,17 +80,19 @@ static int core_prepare(void *core, const PipeHandoff *preview, uint64_t budget_
     }
     if (now_ns() - now > budget_ns / 2)
         return 0;
+    Str state = {preview->state, preview->state_len};
+    bool fonts = now - c->prepared_at >= PICTURES_NS || gfx_fonts_ready(ui->g, state, &c->fonts_at);
     if (!c->pictures_at && now - c->prepared_at < PICTURES_NS) {
         Arena a = {0};
         Str urls[MAX_PICTURES];
-        int n = state_pictures(&a, (Str){preview->state, preview->state_len}, urls, COUNT(urls));
+        int n = state_pictures(&a, state, urls, COUNT(urls));
         bool ready = gfx_images_ready(ui->g, urls, n);
         arena_free(&a);
         if (!ready)
             return 0;
         c->pictures_at = now;
     }
-    return !c->pictures_at || now - c->pictures_at > FADE_NS;
+    return fonts && (!c->pictures_at || now - c->pictures_at > FADE_NS);
 }
 
 static void core_adopt(void *core, const PipeHandoff *from)

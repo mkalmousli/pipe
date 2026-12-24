@@ -35,6 +35,7 @@ FontSpan font_emoji(const FontFace *f, int glyph, int want, int *ppem, int *adva
 
 FontFallback *font_fallback_new(PipeHost *host);
 const FontFace *font_fallback_get(FontFallback *b, u32 cp);
+bool font_fallback_busy(FontFallback *b);        // still looking for a font for something that was asked for
 void font_fallback_shutdown(FontFallback *b);
 bool font_fallback_stopped(const FontFallback *b);
 void font_fallback_free(FontFallback *b);

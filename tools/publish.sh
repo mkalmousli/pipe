@@ -15,14 +15,14 @@ cc -std=gnu11 -D_GNU_SOURCE -O1 -o "$keys/release" tools/release.c core/update/m
 [ "$("$keys/release" public)" = "$PIPE_UPDATE_PUBKEY" ] || { echo "the programs were built for another key" >&2; exit 1; }
 
 version=$(date -u -d "@$BUILD" +%Y.%m.%d)
-for core in in/linux/core-*.so in/android/core-*.so; do
+for core in in/core-*.so; do
     platform=$(basename "$core" .so); platform=${platform#core-}
     "$keys/release" sign "$core" --platform "$platform" --build "$BUILD" --version "$version" --abi 1 -o feed
 done
-cp in/linux/pipe-linux-x86_64.tar.gz in/linux/install.sh feed/
-if [ -f in/android/pipe.apk ]; then
+cp in/pipe-linux-x86_64.tar.gz in/install.sh feed/
+if [ -f in/pipe.apk ]; then
     apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-    "$apksigner" sign --ks "$keys/android.keystore" --ks-pass env:KEYSTORE_PASS --out feed/pipe-android.apk in/android/pipe.apk
+    "$apksigner" sign --ks "$keys/android.keystore" --ks-pass env:KEYSTORE_PASS --out feed/pipe-android.apk in/pipe.apk
 fi
 rm -f feed/*.idsig
 (cd feed && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)

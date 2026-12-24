@@ -28,6 +28,7 @@ struct FontFallback {
     Choice choice[FONT_REQUESTS];
     u32 queue[FONT_PENDING];
     unsigned first, count;
+    bool working;
     Candidate **catalog;
     unsigned fonts;
     size_t bytes;
@@ -252,10 +253,12 @@ static void *run(void *arg)
         u32 cp = b->queue[b->first];
         b->first = (b->first+1)%FONT_PENDING;
         b->count--;
+        b->working = true;
         pthread_mutex_unlock(&b->lock);
         const FontFace *face = find(b,cp);
         pthread_mutex_lock(&b->lock);
         *choice_for(b,cp) = (Choice){.cp=cp,.face=face};
+        b->working = false;
         pthread_mutex_unlock(&b->lock);
         if (b->host->wake && !atomic_load(&b->stop)) b->host->wake(b->host);
         pthread_mutex_lock(&b->lock);
@@ -310,6 +313,15 @@ const FontFace *font_fallback_get(FontFallback *b, u32 cp)
     }
     pthread_mutex_unlock(&b->lock);
     return NULL;
+}
+
+bool font_fallback_busy(FontFallback *b)
+{
+    if (!b || !b->thread.on || atomic_load(&b->stop)) return false;
+    pthread_mutex_lock(&b->lock);
+    bool busy = b->count || b->working;
+    pthread_mutex_unlock(&b->lock);
+    return busy;
 }
 
 void font_fallback_shutdown(FontFallback *b)

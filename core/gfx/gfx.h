@@ -39,6 +39,7 @@ float gfx_text_box(Gfx *g, FontId f, float px, Rect r, Color c, Str s, int max_l
 typedef struct Http Http;
 void gfx_images_start(Gfx *g, Http *http);
 bool gfx_image(Gfx *g, Rect r, float radius, Str url, bool cover);  // false: not there yet, nothing drawn
+bool gfx_fonts_ready(Gfx *g, Str text, size_t *at);   // for prepare(): finds fonts for all of text; *at is its progress, first 0
 bool gfx_images_ready(Gfx *g, const Str *urls, int n);              // for prepare(): starts loading them too
 void gfx_images_shutdown(Gfx *g);
 bool gfx_images_stopped(const Gfx *g);
