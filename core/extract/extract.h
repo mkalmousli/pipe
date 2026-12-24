@@ -15,6 +15,7 @@ typedef struct XVideo {
 } XVideo;
 typedef struct XComment { Str author, text, published; i64 likes; } XComment;
 typedef struct XCaption { Str lang, name, url; bool automatic; } XCaption;
+typedef struct XChapter { i64 at_s; Str title; } XChapter;
 typedef struct XResult {         // everything points into `arena`
     u64 ticket;
     XKind kind;
@@ -25,6 +26,7 @@ typedef struct XResult {         // everything points into `arena`
     XVideo video; Str description;               // RESOLVE
     PipeStream *streams; int n_streams;
     XCaption *captions; int n_captions;
+    XChapter *chapters; int n_chapters;          // in order
     XComment *comments; int n_comments;
     Arena arena;
 } XResult;

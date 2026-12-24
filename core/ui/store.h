@@ -5,7 +5,7 @@
 #include "../../abi/pipe_abi.h"
 #include "item.h"
 
-enum { STORE_HISTORY = 400, STORE_SAVED = 1000, STORE_SUBS = 500, STORE_SEARCHES = 30, STORE_FEED = 60 };
+enum { STORE_HISTORY = 400, STORE_SAVED = 1000, STORE_SUBS = 500, STORE_SEARCHES = 30, STORE_FEED = 60, STORE_HIDDEN = 300, STORE_QUEUE = 100 };
 typedef struct Settings {
     int max_height;            // 0 automatic
     bool light, captions, autoplay, saver, muted;
@@ -18,6 +18,8 @@ typedef struct StoreFile StoreFile;
 typedef struct Store {
     Settings set;
     Items subs, history, saved;   // newest first
+    Items hidden;                 // not to be suggested; is_list: a whole channel
+    Items queue;                  // plays before anything else, first one first
     Items feed;                   // shown at once at the next start
     i64 feed_at;
     char *searches[STORE_SEARCHES];
@@ -42,6 +44,10 @@ void store_parse(Store *s, const J *o);
 
 void store_watched(Store *s, const Item *it, i64 pos_us);   // to the top of the history
 const Item *store_history(const Store *s, Str key);
+void store_hide(Store *s, const XVideo *v, bool channel);     // and takes it out of the feed
+bool store_hidden(const Store *s, const XVideo *v);
+void store_queue(Store *s, const Item *it, bool next);       // next: before the others
+void store_unqueue(Store *s, Str key);
 bool store_toggle_saved(Store *s, const Item *it);          // true: now saved
 bool store_toggle_sub(Store *s, const XVideo *v);           // by v->channel_url; true: now subscribed
 bool store_has_sub(const Store *s, Str channel_url);

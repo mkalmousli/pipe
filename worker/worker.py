@@ -290,6 +290,15 @@ def captions(info):
                                    and c['lang'].removesuffix('-orig') in languages)][:100]
 
 
+def chapters(info):
+    out = []
+    for c in info.get('chapters') or []:
+        at = c.get('start_time') if isinstance(c, dict) else None
+        if isinstance(at, (int, float)) and at >= 0 and text(c.get('title')) and (not out or at > out[-1]['at']):
+            out.append({'at': int(at), 'title': text(c.get('title'), 200)})
+    return out[:100] if len(out) > 1 else []
+
+
 # ---- jobs ----
 
 class Job:
@@ -630,7 +639,8 @@ class Site:
         if not (current.job and current.job.failed_js):    # it reports some warnings only once
             self.give_back(profile, ydl)
         return {'video': video, 'description': text(info.get('description'), 20000),
-                'streams': found, 'captions': captions(info), 'durable': profile == 'full'}
+                'streams': found, 'captions': captions(info), 'chapters': chapters(info),
+                'durable': profile == 'full'}
 
     # -- lists --
 

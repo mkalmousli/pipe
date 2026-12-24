@@ -42,7 +42,7 @@ static void put_left(Buf *b, const char *key, u64 until, u64 now)
 
 static u64 get_left(const J *o, const char *key, u64 now)
 {
-    u64 ms = (u64)CLAMP(json_int(o, key, 0), 0, 3600000);
+    u64 ms = (u64)CLAMP(json_int(o, key, 0), 0, 3 * 3600000);
     return ms ? now + ms * 1000000 : 0;
 }
 
@@ -114,6 +114,12 @@ static void details_json(Buf *b, const Watch *w, i64 pos)
     buf_str(b, ",\"heights\":[");
     for (int i = 0; i < w->n_heights; i++)
         buf_fmt(b, "%s%d", i ? "," : "", w->heights[i]);
+    buf_str(b, "],\"chapters\":[");
+    for (int i = 0; i < w->n_chapters; i++) {
+        buf_fmt(b, "%s{\"at\":%lld", i ? "," : "", (long long)w->chapters[i].at_us);
+        put_str(b, "title", w->chapters[i].title);
+        buf_str(b, "}");
+    }
     buf_str(b, "],\"tracks\":[");
     for (int i = 0; i < w->n_tracks; i++) {
         const Track *t = &w->tracks[i];
@@ -187,6 +193,9 @@ static void details_parse(Ui *ui, Arena *a, const J *o)
     for (const J *e = list ? list->child : NULL; e && w->n_heights < MAX_HEIGHTS; e = e->next)
         if (e->kind == J_NUM && e->num >= 1 && e->num <= 10000)
             w->heights[w->n_heights++] = (int)e->num;
+    list = json_get(o, "chapters");
+    for (const J *e = list ? list->child : NULL; e && w->n_chapters < MAX_CHAPTERS; e = e->next)
+        w->chapters[w->n_chapters++] = (Chapter){MAX(json_int(e, "at", 0), 0), get_copy(a, e, "title")};
     list = json_get(o, "tracks");
     for (const J *e = list ? list->child : NULL; e && w->n_tracks < MAX_TRACKS; e = e->next)
         w->tracks[w->n_tracks++] = (Track){get_copy(a, e, "lang"), get_copy(a, e, "name"), get_copy(a, e, "url"),
@@ -281,6 +290,8 @@ void state_json(Buf *b, Ui *ui)
         }
         buf_str(b, "}");
     }
+    put_left(b, "sleep", ui->sleep_at, ui->now);
+    put_bool(b, "sleep_end", ui->sleep_end);
     put_str(b, "toast", ui->toast);
     put_left(b, "toast_left", ui->toast_until, ui->now);
     buf_str(b, ",\"motion\":[");
@@ -356,16 +367,18 @@ void state_adopt(Ui *ui, Str json)
     ui->field.shift = unfix(f, "shift");
     ui->field.active = json_bool(f, "active", false);
     const J *m = json_get(o, "menu");
-    MenuKind kind = (MenuKind)CLAMP(json_int(m, "kind", 0), 0, MENU_CAPTIONS);
+    MenuKind kind = (MenuKind)CLAMP(json_int(m, "kind", 0), 0, MENU_KINDS - 1);
     Item *item = json_get(m, "item") ? item_parse(json_get(m, "item")) : NULL;
     watch_parse(ui, &a, json_get(o, "watch"));
     if (kind && (kind == MENU_VIDEO ? item != NULL : ui->w.video != NULL)) {
-        ui->menu = (Menu){.kind = kind, .item = item, .place = (int)CLAMP(json_int(m, "place", 0), 0, 1), .x = unfix(m, "x"),
+        ui->menu = (Menu){.kind = kind, .item = item, .place = (int)CLAMP(json_int(m, "place", 0), 0, CARD_PLACES - 1), .x = unfix(m, "x"),
                           .y = unfix(m, "y"), .back = hex(json_str(m, "back"))};
     } else {
         free(item);
     }
     scopy(ui->toast, sizeof ui->toast, str_c(&a, json_str(o, "toast")));
+    ui->sleep_at = get_left(o, "sleep", ui->now);
+    ui->sleep_end = json_bool(o, "sleep_end", false);
     ui->toast_until = get_left(o, "toast_left", ui->now);
     anims_parse(ui, json_get(o, "motion"));
     arena_free(&a);

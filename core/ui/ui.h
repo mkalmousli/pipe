@@ -58,6 +58,8 @@ typedef struct Feed {
 enum { MAX_HEIGHTS = 12, MAX_TRACKS = 60 };
 typedef struct Track { char *lang, *name, *url; bool automatic; } Track;
 typedef struct Comment { char *author, *text, *published; i64 likes; float h; } Comment;
+typedef struct Chapter { i64 at_us; char *title; } Chapter;
+enum { MAX_CHAPTERS = 100 };
 typedef struct CaptionLoad CaptionLoad;
 typedef struct Watch {
     Item *video;                   // NULL: nothing is open
@@ -72,6 +74,8 @@ typedef struct Watch {
     int heights[MAX_HEIGHTS], n_heights;
     Track tracks[MAX_TRACKS];
     int n_tracks, track;           // track -1: off
+    Chapter chapters[MAX_CHAPTERS];
+    int n_chapters;
     Captions captions;
     CaptionLoad *loads;            // running downloads, newest first
     Items related;
@@ -116,11 +120,11 @@ typedef struct Field {             // the search box
     float size;
 } Field;
 
-typedef enum { MENU_NONE, MENU_VIDEO, MENU_PLAYER, MENU_QUALITY, MENU_SPEED, MENU_CAPTIONS } MenuKind;
+typedef enum { MENU_NONE, MENU_VIDEO, MENU_PLAYER, MENU_QUALITY, MENU_SPEED, MENU_CAPTIONS, MENU_CHAPTERS, MENU_SLEEP, MENU_KINDS } MenuKind;
 typedef struct Menu {
     MenuKind kind;
     Item *item;                    // MENU_VIDEO; owned
-    int place;                     // 1: the item is in the history
+    int place;                     // CARD_*
     float x, y;                    // where it was asked for
     Scroll scroll;
     u64 back;                      // focus to return to
@@ -237,6 +241,8 @@ struct Ui {
     bool clear_sure;               // "clear history" was pressed once
     Feed feed;
     Watch w;
+    u64 sleep_at;                  // the sleep timer pauses then, 0: off
+    bool sleep_end;                // it waits for the end of this video
     bool given;                    // another core has taken over: leave the window alone
 };
 
@@ -369,12 +375,14 @@ float cards_row(Ui *ui, u64 id, const Items *l, Scroll *s, float y, int place);
 float placeholder_grid(Ui *ui, float x, float y, float w, int rows);
 float card_h(Ui *ui, float w);
 float card_list(Ui *ui, u64 id, Rect r, const Item *it, int place, bool draw);  // picture left, text right
-enum { CARD_HISTORY = 1 };
+enum { CARD_HISTORY = 1, CARD_FEED, CARD_QUEUE, CARD_PLACES };   // where a card is, for its menu
 
 // format.c (results live in ui->frame)
 Str fmt_time(Ui *ui, i64 seconds);
 Str fmt_fill(Ui *ui, Str pattern, Str value);  // replaces "{}"
 Str fmt_count(Ui *ui, i64 n);
+Str fmt_counted(Ui *ui, TextId id, i64 n);     // in the form that goes with the number
+i64 day_number(i64 y, i64 m, i64 d);           // days since 1970-01-01
 Str fmt_age(Ui *ui, i64 unix_s);
 Str fmt_published(Ui *ui, Str s);
 Str fmt_meta(Ui *ui, const XVideo *v);
@@ -415,6 +423,9 @@ void watch_jump(Ui *ui, int seconds);
 void watch_volume(Ui *ui, float v);
 void watch_mute(Ui *ui, bool on);
 void watch_rate(Ui *ui, float r);
+void watch_sleep(Ui *ui, int minutes);         // 0 off, -1 at the end of this video
+void watch_sleep_update(Ui *ui);
+int watch_chapter(const Ui *ui, i64 us);       // which one that is in, -1: none
 void watch_quality(Ui *ui, int height);        // -1: from the settings
 void watch_immersive(Ui *ui, bool on);
 void watch_controls(Ui *ui);                   // shows them for a while
@@ -458,6 +469,7 @@ bool tv_key(Ui *ui, const PipeEvent *e);       // keys that mean something else 
 // each is the whole text of the box. Results live in ui->frame.
 enum { MAX_OFFERS = 6 };
 int complete(Ui *ui, Str typed, const Items *results, Str out[MAX_OFFERS]);
+bool word_next(Str *rest, Str *word);           // takes the next word off a text
 u32 fold(u32 cp);                              // lower case without accents, for comparing
 
 // state_json.c

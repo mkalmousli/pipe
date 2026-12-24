@@ -59,6 +59,12 @@ static void free_tracks(Watch *w)
     w->n_tracks = 0;
 }
 
+static void free_chapters(Watch *w)
+{
+    while (w->n_chapters)
+        free(w->chapters[--w->n_chapters].title);
+}
+
 void watch_remember(Ui *ui)
 {
     Watch *w = &ui->w;
@@ -92,6 +98,7 @@ void watch_close(Ui *ui)
     free(w->description);
     free_comments(w);
     free_tracks(w);
+    free_chapters(w);
     items_clear(&w->related);
     captions_free(&w->captions);
     CaptionLoad *loads = w->loads;
@@ -107,6 +114,7 @@ void watch_open(Ui *ui, const Item *it)
     watch_close(ui);
     Watch *w = &ui->w;
     w->video = video;
+    store_unqueue(&ui->store, item_key(&video->v));
     w->rate = rate;
     w->max_height = height;
     w->immersive = immersive;
@@ -166,6 +174,8 @@ static void take_details(Ui *ui, const XResult *r)
             w->heights[w->n_heights++] = best;
         h = best;
     }
+    for (int i = w->n_chapters ? r->n_chapters : 0; i < r->n_chapters && w->n_chapters < MAX_CHAPTERS; i++)
+        w->chapters[w->n_chapters++] = (Chapter){r->chapters[i].at_s * SECOND, xstrdup(str_c(&ui->frame, r->chapters[i].title))};
     if (w->n_tracks || !r->n_captions)
         return;
     for (int i = 0; i < r->n_captions && w->n_tracks < MAX_TRACKS; i++) {
@@ -237,7 +247,7 @@ bool watch_result(Ui *ui, XResult *r)
         w->related_done = true;
         for (int i = 0; i < r->n_items; i++)
             if (r->items[i].url.n && !r->items[i].is_list && !str_eq(item_key(&r->items[i]), item_key(&w->video->v)) &&
-                items_find(&w->related, item_key(&r->items[i])) < 0)
+                items_find(&w->related, item_key(&r->items[i])) < 0 && !store_hidden(&ui->store, &r->items[i]))
                 items_add(&w->related, item_new(&r->items[i]));
         return true;
     }
@@ -300,6 +310,8 @@ void watch_comments(Ui *ui)
 const Item *watch_next(const Ui *ui)
 {
     const Items *l = &ui->w.related;
+    if (ui->store.queue.n)
+        return ui->store.queue.v[0];
     for (int i = 0; i < l->n; i++)
         if (!store_history(&ui->store, item_key(&l->v[i]->v)))
             return l->v[i];
@@ -320,7 +332,11 @@ void watch_play_next(Ui *ui)
 static void ended(Ui *ui)
 {
     Watch *w = &ui->w;
-    if (!w->next_at && !w->next_cancelled && ui->store.set.autoplay && watch_next(ui)) {
+    if (ui->sleep_end) {
+        ui->sleep_end = false;
+        w->next_cancelled = true;
+    }
+    if (!w->next_at && !w->next_cancelled && (ui->store.set.autoplay || ui->store.queue.n) && watch_next(ui)) {
         w->next_at = ui->now + 6 * SEC_NS;
         watch_remember(ui);
     }
@@ -346,6 +362,7 @@ void watch_update(Ui *ui)
     w->ps = (PipePlayerState){.size = sizeof w->ps};
     w->player.ops->state(w->player.self, &w->ps);
     PipePlayerState *s = &w->ps;
+    watch_sleep_update(ui);
     s->error[sizeof s->error - 1] = 0;
     if (ui->now < w->seek_until) {
         if (llabs(s->position_us - w->seek_us) < SECOND && s->status != PIPE_PLAYER_BUFFERING)

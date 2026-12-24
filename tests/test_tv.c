@@ -20,6 +20,7 @@ static void settle_in(void *c)
     ui->store.topics = 3;
     feed_restart(ui);
     settle(c, 900);
+    drop_live(ui);
     ui->focus = 0;
     settle(c, 50);
 }

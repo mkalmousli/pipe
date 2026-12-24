@@ -161,6 +161,10 @@ static void fake_resolve(XResult *r, const char *url)
     for (int i = 0; i < COUNT(heights); i++)
         r->streams[i] = (PipeStream){.size = sizeof(PipeStream), .id = "fake", .url = "https://video.invalid/stream", .headers = "",
                                      .vcodec = "av01", .acodec = "opus", .height = heights[i], .fps = 24};
+    static const XChapter chapters[] = {{0, {"Beginning", 9}}, {130, {"The machine room", 16}}, {465, {"What went wrong in 1987", 23}}, {750, {"Questions", 9}}};
+    r->n_chapters = COUNT(chapters);
+    r->chapters = arena_alloc(&r->arena, sizeof chapters);
+    memcpy(r->chapters, chapters, sizeof chapters);
     r->n_captions = 2;
     r->captions = arena_alloc(&r->arena, 2 * sizeof(XCaption));
     r->captions[0] = (XCaption){S("en"), S("English"), S("https://video.invalid/en.vtt"), false};

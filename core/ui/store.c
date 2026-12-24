@@ -56,6 +56,10 @@ void store_json(Buf *b, const Store *s)
     items_json(b, &s->history, STORE_HISTORY);
     buf_str(b, ",\"saved\":");
     items_json(b, &s->saved, STORE_SAVED);
+    buf_str(b, ",\"hidden\":");
+    items_json(b, &s->hidden, STORE_HIDDEN);
+    buf_str(b, ",\"queue\":");
+    items_json(b, &s->queue, STORE_QUEUE);
     buf_str(b, ",\"searches\":");
     searches_json(b, s);
     buf_fmt(b, ",\"feed_at\":%lld,\"feed\":", (long long)s->feed_at);
@@ -69,6 +73,8 @@ static void clear(Store *s)
     items_clear(&s->history);
     items_clear(&s->saved);
     items_clear(&s->feed);
+    items_clear(&s->hidden);
+    items_clear(&s->queue);
     while (s->n_searches)
         free(s->searches[--s->n_searches]);
 }
@@ -99,6 +105,8 @@ void store_parse(Store *s, const J *o)
     items_parse(&s->subs, json_get(o, "subscriptions"), STORE_SUBS);
     items_parse(&s->history, json_get(o, "history"), STORE_HISTORY);
     items_parse(&s->saved, json_get(o, "saved"), STORE_SAVED);
+    items_parse(&s->hidden, json_get(o, "hidden"), STORE_HIDDEN);
+    items_parse(&s->queue, json_get(o, "queue"), STORE_QUEUE);
     items_parse(&s->feed, json_get(o, "feed"), STORE_FEED);
     s->feed_at = MAX(json_int(o, "feed_at", 0), 0);
     const J *searches = json_get(o, "searches");
@@ -130,6 +138,58 @@ void store_watched(Store *s, const Item *it, i64 pos_us)
     items_remove(&s->history, items_find(&s->history, item_key(&it->v)));
     items_insert(&s->history, 0, copy);
     items_trim(&s->history, STORE_HISTORY);
+    store_changed(s);
+}
+
+static bool same_channel(const XVideo *a, const XVideo *b)
+{
+    return (a->channel_url.n && str_eq(a->channel_url, b->channel_url)) || (a->channel.n && str_eq(a->channel, b->channel));
+}
+
+bool store_hidden(const Store *s, const XVideo *v)
+{
+    for (int i = 0; i < s->hidden.n; i++) {
+        const XVideo *h = &s->hidden.v[i]->v;
+        if (h->is_list ? same_channel(h, v) : str_eq(item_key(h), item_key(v)))
+            return true;
+    }
+    return false;
+}
+
+void store_hide(Store *s, const XVideo *v, bool channel)
+{
+    XVideo h = *v;
+    if (channel) {
+        if (!v->channel_url.n)
+            return;
+        h = (XVideo){.url = v->channel_url, .title = v->channel, .channel = v->channel, .channel_url = v->channel_url,
+                     .duration_s = -1, .views = -1, .is_list = true};
+    }
+    Item *it = item_new(&h);
+    it->at = wall_s();
+    items_insert(&s->hidden, 0, it);
+    items_trim(&s->hidden, STORE_HIDDEN);
+    for (int i = s->feed.n - 1; i >= 0; i--)
+        if (store_hidden(s, &s->feed.v[i]->v))
+            items_remove(&s->feed, i);
+    store_changed(s);
+}
+
+void store_unqueue(Store *s, Str key)
+{
+    int i = items_find(&s->queue, key);
+    if (i < 0)
+        return;
+    items_remove(&s->queue, i);
+    store_changed(s);
+}
+
+void store_queue(Store *s, const Item *it, bool next)
+{
+    Item *copy = item_dup(it);
+    store_unqueue(s, item_key(&copy->v));
+    items_insert(&s->queue, next ? 0 : s->queue.n, copy);
+    items_trim(&s->queue, STORE_QUEUE);
     store_changed(s);
 }
 
@@ -212,6 +272,7 @@ void store_searched(Store *s, Str text)
 void store_clear_history(Store *s)
 {
     items_clear(&s->history);
+    items_clear(&s->hidden);
     while (s->n_searches)
         free(s->searches[--s->n_searches]);
     store_changed(s);

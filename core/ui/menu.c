@@ -5,8 +5,10 @@
 #include "ui.h"
 
 typedef struct Entry { int icon; Str label, value; bool on; int action; } Entry;
-enum { A_SAVE = 1, A_CHANNEL, A_COPY, A_BROWSER, A_FORGET, A_QUALITY, A_SPEED, A_CAPTIONS, A_PICK = 100 };
-enum { MAX_ENTRIES = MAX_TRACKS + 4 };
+enum { A_SAVE = 1, A_CHANNEL, A_COPY, A_BROWSER, A_FORGET, A_QUALITY, A_SPEED, A_CAPTIONS, A_CHAPTERS, A_SLEEP, A_NEXT, A_QUEUE, A_UNQUEUE, A_HIDE, A_HIDE_CHANNEL,
+       A_PICK = 100 };
+enum { MAX_ENTRIES = MAX_CHAPTERS + 4 };
+static const int naps[] = {0, -1, 15, 30, 45, 60, 90};
 static const float speeds[] = {0.5f, 0.75f, 1, 1.25f, 1.5f, 1.75f, 2, 2.5f, 3};
 
 void menu_end(Ui *ui)
@@ -51,6 +53,18 @@ static Str quality_name(Ui *ui)
     return now.n ? str(arena_fmt(&ui->frame, "%s (%s)", ui_text(T_AUTO), now.p)) : T(T_AUTO);
 }
 
+static Str nap_name(Ui *ui, int minutes)
+{
+    return minutes < 0 ? T(T_SLEEP_END) : minutes ? fmt_counted(ui, T_N_MINUTES, minutes) : T(T_OFF);
+}
+
+static Str nap_left(Ui *ui)
+{
+    if (ui->sleep_end)
+        return T(T_SLEEP_END);
+    return ui->sleep_at > ui->now ? nap_name(ui, (int)((ui->sleep_at - ui->now) / UINT64_C(60000000000)) + 1) : T(T_OFF);
+}
+
 static int entries(Ui *ui, Entry *e)
 {
     const Menu *m = &ui->menu;
@@ -59,12 +73,23 @@ static int entries(Ui *ui, Entry *e)
     switch (m->kind) {
     case MENU_VIDEO: {
         bool saved = items_find(&ui->store.saved, item_key(&m->item->v)) >= 0;
+        if (!m->item->v.is_list && m->place == CARD_QUEUE) {
+            e[n++] = (Entry){IC_CLOSE, T(T_QUEUE_REMOVE), {0}, false, A_UNQUEUE};
+        } else if (!m->item->v.is_list) {
+            e[n++] = (Entry){IC_NEXT, T(T_PLAY_NEXT), {0}, false, A_NEXT};
+            e[n++] = (Entry){IC_PLUS, T(T_QUEUE_ADD), {0}, false, A_QUEUE};
+        }
         e[n++] = (Entry){saved ? IC_SAVED : IC_SAVE, T(saved ? T_REMOVE_SAVED : T_SAVE), {0}, false, A_SAVE};
         if (m->item->v.channel_url.n)
             e[n++] = (Entry){IC_USER, T(T_GO_CHANNEL), {0}, false, A_CHANNEL};
         e[n++] = (Entry){IC_LINK, T(T_COPY_LINK), {0}, false, A_COPY};
         if (!ui->tv)
             e[n++] = (Entry){IC_GLOBE, T(T_OPEN_BROWSER), {0}, false, A_BROWSER};
+        if (m->place == CARD_FEED) {
+            e[n++] = (Entry){IC_CLOSE, T(T_NOT_INTERESTED), {0}, false, A_HIDE};
+            if (m->item->v.channel_url.n)
+                e[n++] = (Entry){IC_TRASH, T(T_HIDE_CHANNEL), {0}, false, A_HIDE_CHANNEL};
+        }
         if (m->place == CARD_HISTORY)
             e[n++] = (Entry){IC_TRASH, T(T_REMOVE_HISTORY), {0}, false, A_FORGET};
         break;
@@ -74,6 +99,11 @@ static int entries(Ui *ui, Entry *e)
         e[n++] = (Entry){IC_FORWARD, T(T_SPEED), speed_name(ui, w->rate), false, A_SPEED};
         e[n++] = (Entry){IC_CAPTIONS, T(T_CAPTIONS), w->track >= 0 ? str(w->tracks[w->track].name) : T(w->n_tracks ? T_OFF : T_NO_CAPTIONS),
                          false, A_CAPTIONS};
+        if (w->n_chapters) {
+            int at = watch_chapter(ui, watch_position(ui));
+            e[n++] = (Entry){IC_LIBRARY, T(T_CHAPTERS), at < 0 ? S("") : str(w->chapters[at].title), false, A_CHAPTERS};
+        }
+        e[n++] = (Entry){IC_CLOCK, T(T_SLEEP), nap_left(ui), false, A_SLEEP};
         break;
     case MENU_QUALITY:
         e[n++] = (Entry){-1, T(T_AUTO), {0}, w->max_height <= 0, A_PICK};
@@ -89,6 +119,18 @@ static int entries(Ui *ui, Entry *e)
         for (int i = 0; i < w->n_tracks; i++)
             e[n++] = (Entry){-1, str(w->tracks[i].name), w->tracks[i].automatic ? T(T_AUTO_CAPTION) : S(""), w->track == i, A_PICK + 1 + i};
         break;
+    case MENU_CHAPTERS: {
+        int at = watch_chapter(ui, watch_position(ui));
+        for (int i = 0; i < w->n_chapters; i++)
+            e[n++] = (Entry){-1, str(w->chapters[i].title), fmt_time(ui, w->chapters[i].at_us / 1000000), at == i, A_PICK + i};
+        break;
+    }
+    case MENU_SLEEP:
+        for (int i = 0; i < COUNT(naps); i++)
+            e[n++] = (Entry){-1, nap_name(ui, naps[i]), {0}, naps[i] < 0 ? ui->sleep_end : !naps[i] && !ui->sleep_at && !ui->sleep_end,
+                             A_PICK + i};
+        break;
+    case MENU_KINDS:
     case MENU_NONE: break;
     }
     return n;
@@ -113,6 +155,22 @@ static void act(Ui *ui, int a)
     case A_QUALITY: ui->menu_next = MENU_QUALITY; return;
     case A_SPEED: ui->menu_next = MENU_SPEED; return;
     case A_CAPTIONS: ui->menu_next = ui->w.n_tracks ? MENU_CAPTIONS : MENU_NONE; return;
+    case A_CHAPTERS: ui->menu_next = MENU_CHAPTERS; return;
+    case A_SLEEP: ui->menu_next = MENU_SLEEP; return;
+    case A_NEXT:
+    case A_QUEUE:
+        store_queue(&ui->store, m->item, a == A_NEXT);
+        ui_toast(ui, T_QUEUED);
+        return;
+    case A_UNQUEUE: store_unqueue(&ui->store, item_key(&m->item->v)); return;
+    case A_HIDE:
+    case A_HIDE_CHANNEL:
+        store_hide(&ui->store, &m->item->v, a == A_HIDE_CHANNEL);
+        for (int i = ui->w.related.n - 1; i >= 0; i--)
+            if (store_hidden(&ui->store, &ui->w.related.v[i]->v))
+                items_remove(&ui->w.related, i);
+        ui_toast(ui, T_NOW_HIDDEN);
+        return;
     default: break;
     }
     a -= A_PICK;
@@ -122,6 +180,10 @@ static void act(Ui *ui, int a)
         watch_rate(ui, speeds[CLAMP(a, 0, COUNT(speeds) - 1)]);
     else if (m->kind == MENU_CAPTIONS)
         watch_track(ui, a - 1);
+    else if (m->kind == MENU_CHAPTERS && a < ui->w.n_chapters)
+        watch_seek(ui, ui->w.chapters[a].at_us);
+    else if (m->kind == MENU_SLEEP)
+        watch_sleep(ui, naps[CLAMP(a, 0, COUNT(naps) - 1)]);
 }
 
 static void finish(Ui *ui)

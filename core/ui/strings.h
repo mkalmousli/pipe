@@ -63,6 +63,19 @@
     X(T_LANGUAGE, "Language") X(T_LANGUAGE_TEXT, "For all texts and for what Home looks for.") \
     X(T_LANGUAGE_AUTO, "Same as the device") \
     X(T_KEYBOARD, "Second keyboard") X(T_KEYBOARD_TEXT, "One key of the TV keyboard switches between two alphabets.") \
+    X(T_PLAY_NEXT, "Play next") \
+    X(T_QUEUE_ADD, "Add to queue") \
+    X(T_QUEUE_REMOVE, "Remove from queue") \
+    X(T_QUEUED, "Added to the queue") \
+    X(T_QUEUE, "Queue") \
+    X(T_NOT_INTERESTED, "Not interested") \
+    X(T_HIDE_CHANNEL, "Never suggest this channel") \
+    X(T_NOW_HIDDEN, "Understood. Home learns from this.") \
+    X(T_CHAPTERS, "Chapters") \
+    X(T_SLEEP, "Sleep timer") \
+    X(T_SLEEP_END, "When this video ends") \
+    X(T_SLEPT, "Paused by the sleep timer") \
+    X(T_N_MINUTES, "{} minute|{} minutes") \
     X(T_NOW, "just now") \
     X(T_VOLUME, "Volume") \
     X(T_MINUTES_AGO, "{} minute ago|{} minutes ago") X(T_HOURS_AGO, "{} hour ago|{} hours ago") \

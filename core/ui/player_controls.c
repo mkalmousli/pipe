@@ -34,6 +34,9 @@ static void scrub_bar(Ui *ui, float x, float cy, float w)
     gfx_rect(ui->g, (Rect){x, y, w, h}, h / 2, 0xffffff40);
     gfx_rect(ui->g, (Rect){x, y, fmaxf(loaded, now), h}, h / 2, 0xffffff60);
     gfx_rect(ui->g, (Rect){x, y, now, h}, h / 2, ui->t->accent);
+    for (int i = 1; i < k->n_chapters; i++)   // the first one begins with the video
+        if (k->chapters[i].at_us < all)
+            gfx_rect(ui->g, (Rect){x + part_of(k->chapters[i].at_us, all) * w - UX(1), y, UX(2), h}, 0, 0x000000b0);
     float d = UX(12 + 5 * up);
     if (st & FOCUSED)
         gfx_rect(ui->g, (Rect){x + now - d, cy - d, 2 * d, 2 * d}, d, 0xffffff50);
@@ -41,10 +44,13 @@ static void scrub_bar(Ui *ui, float x, float cy, float w)
     bool preview = st & (HOT | HELD);
     if (preview || (st & FOCUSED)) {
         Str s = fmt_time(ui, (preview ? pointed : pos) / 1000000);
-        float tw = text_w(ui, FONT_BOLD, TS_SMALL, s) + UX(16), px = preview ? x + at * w : x + now;
+        int in = watch_chapter(ui, preview ? pointed : pos);
+        if (in >= 0)
+            s = str(arena_fmt(&ui->frame, "%s  %s", s.p, k->chapters[in].title));
+        float tw = fminf(text_w(ui, FONT_BOLD, TS_SMALL, s) + UX(16), w), px = preview ? x + at * w : x + now;
         Rect tip = {CLAMP(px - tw / 2, x, x + w - tw), cy - UX(46), tw, UX(28)};
         gfx_rect(ui->g, tip, UX(8), 0x0a0c0df0);
-        draw_text_mid(ui, FONT_BOLD, TS_SMALL, tip, WHITE, s);
+        draw_line(ui, FONT_BOLD, TS_SMALL, tip.x + UX(8), tip.y + (tip.h - text_h(ui, FONT_BOLD, TS_SMALL)) / 2, tw - UX(15), WHITE, s);
     }
 }
 

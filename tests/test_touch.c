@@ -116,11 +116,11 @@ static void picture_gestures(void)
     assert(!ui()->w.scrubbing && watch_position(ui()) > from + 5000000);
     settle(c, 500);
 
-    finger(PIPE_EV_POINTER_DOWN, 360, 200);
+    finger(PIPE_EV_POINTER_DOWN, 100, 130);   // beside the buttons, should they still be there
     settle(c, 700);
     assert(ui()->w.boost);
     picture("double-speed");
-    finger(PIPE_EV_POINTER_UP, 360, 200);
+    finger(PIPE_EV_POINTER_UP, 100, 130);
     step(c, NULL, 0);
     assert(!ui()->w.boost && ui()->w.rate == 1);
 
@@ -220,6 +220,36 @@ static void pages(void)
 }
 
 // Fingers that make no sense must not leave anything stuck.
+// The queue, the chapters and the sleep timer of the video that is open.
+static void evening(void)
+{
+    assert(top_kind() == PG_HOME);
+    store_queue(&ui()->store, ui()->store.feed.v[5], false);
+    watch_open(ui(), ui()->store.feed.v[0]);
+    nav_push(ui(), page_new(PG_WATCH, ""));
+    settle(c, 1500);
+    assert(ui()->w.n_chapters == 4 && watch_chapter(ui(), 200000000) == 1);
+    assert(watch_next(ui()) == ui()->store.queue.v[0]);
+    picture("queue");
+    menu_open(ui(), MENU_PLAYER);
+    settle(c, 600);
+    picture("player-menu");
+    menu_open(ui(), MENU_CHAPTERS);
+    settle(c, 600);
+    picture("chapters");
+    ui()->menu_close = true;
+    settle(c, 700);
+    watch_sleep(ui(), 15);
+    settle(c, 100);
+    assert(watch_playing(ui()));
+    ui()->sleep_at = ui()->now + 200000000;
+    settle(c, 500);
+    assert(ui()->w.paused && !ui()->sleep_at);
+    watch_play_next(ui());
+    settle(c, 700);
+    assert(!ui()->store.queue.n);
+}
+
 static void nonsense(void)
 {
     u32 seed = 7;
@@ -267,14 +297,21 @@ int main(void)
     ui()->store.topics = 5;
     feed_restart(ui());
     settle(c, 2500);
+    drop_live(ui());
+    settle(c, 100);
     assert(ui()->store.feed.n > 0);
     picture("home");
     video();
     picture_gestures();
     pages();
+    while (ui()->n_pages > 1) {
+        nav_back(ui(), false);
+        settle(c, 700);
+    }
+    evening();
     watch_pause(ui(), true);
     settle(c, 600);
-    c = swap_but(c, "phone", (Rect){0, 870, 720, 360});   // thumbnails that were seen larger before
+    c = swap_but(c, "phone", (Rect){0, 870, 720, 530});   // thumbnails that were seen larger before
     nonsense();
     rest();
     core->destroy(c);

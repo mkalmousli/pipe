@@ -83,7 +83,7 @@ static bool begins(Str s, const u32 *want, int n, size_t *more)
     return true;
 }
 
-static bool next_word(Str *rest, Str *word)
+bool word_next(Str *rest, Str *word)
 {
     if (!rest->n)
         return false;
@@ -143,7 +143,7 @@ static void whole(Search *s, Str name, int score)
         return;
     }
     Str rest = name, word;
-    while (s->n_all >= 2 && next_word(&rest, &word)) {
+    while (s->n_all >= 2 && word_next(&rest, &word)) {
         Str from = {word.p, (size_t)(name.p + name.n - word.p)};
         if (begins(from, s->all, s->n_all, &more)) {
             offer(s, name, score * 2 / 3);
@@ -173,7 +173,7 @@ static void words(Search *s, Str title, int score)
     Str rest = title, word;
     size_t more;
     bool follows = false;
-    while (next_word(&rest, &word)) {
+    while (word_next(&rest, &word)) {
         bool fits = s->n_last ? begins(word, s->last, s->n_last, &more) && more >= 2 : follows && word.n >= 2;
         if (fits && word.n <= 40)
             offer(s, with_word(s, word), follows ? score * 4 : score);
@@ -193,7 +193,7 @@ static void titles(Search *s, const Items *l, int score, bool channels)
 static void split(Search *s)
 {
     Str rest = s->typed, word, last = {0}, before = {0};
-    while (next_word(&rest, &word)) {
+    while (word_next(&rest, &word)) {
         before = last;
         last = word;
     }

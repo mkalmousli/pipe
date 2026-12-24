@@ -113,6 +113,18 @@ static void captions(XResult *r, const J *array)
                                                       json_bool(c, "auto", false)};
 }
 
+static void chapters(XResult *r, const J *array)
+{
+    int n = length(array, 100);
+    r->chapters = arena_alloc(&r->arena, mul_size((size_t)n, sizeof(*r->chapters)));
+    const J *c = n ? array->child : NULL;
+    for (int i = 0; i < n && c; ++i, c = c->next) {
+        i64 at = json_int(c, "at", -1);
+        if (at >= 0 && at < 100000000 && (!r->n_chapters || at > r->chapters[r->n_chapters - 1].at_s))
+            r->chapters[r->n_chapters++] = (XChapter){at, field(&r->arena, c, "title")};
+    }
+}
+
 XResult *xr_parse(u64 ticket, XKind kind, const J *j)
 {
     if (!json_bool(j, "ok", false))
@@ -124,6 +136,7 @@ XResult *xr_parse(u64 ticket, XKind kind, const J *j)
         r->description = field(a, j, "description");
         streams(r, json_get(j, "streams"));
         captions(r, json_get(j, "captions"));
+        chapters(r, json_get(j, "chapters"));
         return r;
     }
     const J *array = json_get(j, kind == X_COMMENTS ? "comments" : "items");

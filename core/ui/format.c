@@ -33,7 +33,7 @@ Str fmt_count(Ui *ui, i64 n)
     return str(arena_fmt(&ui->frame, "%lld", (long long)MAX(n, 0)));
 }
 
-static Str counted(Ui *ui, TextId id, i64 n)
+Str fmt_counted(Ui *ui, TextId id, i64 n)
 {
     return fmt_fill(ui, text_part(ui_text(id), lang_plural(ui->lang, n)), fmt_count(ui, n));
 }
@@ -48,12 +48,12 @@ Str fmt_age(Ui *ui, i64 at)
         return T(T_NEVER);
     for (int i = 0; i < COUNT(units); i++)
         if (s >= units[i].unit)
-            return counted(ui, units[i].name, s / units[i].unit);
+            return fmt_counted(ui, units[i].name, s / units[i].unit);
     return T(T_NOW);
 }
 
 // Days since 1970 of a civil date (Howard Hinnant's formula).
-static i64 days(i64 y, i64 m, i64 d)
+i64 day_number(i64 y, i64 m, i64 d)
 {
     y -= m <= 2;
     i64 era = y / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
@@ -65,7 +65,7 @@ Str fmt_published(Ui *ui, Str s)
     i64 y, m, d;
     if (s.n == 10 && s.p[4] == '-' && s.p[7] == '-' && str_i64((Str){s.p, 4}, &y) && str_i64((Str){s.p + 5, 2}, &m) &&
         str_i64((Str){s.p + 8, 2}, &d) && y >= 1970 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        i64 at = days(y, m, d) * 86400;
+        i64 at = day_number(y, m, d) * 86400;
         if (wall_s() - at < 86400)
             return T(T_NOW);
         return fmt_age(ui, at);
@@ -78,7 +78,7 @@ Str fmt_meta(Ui *ui, const XVideo *v)
     Str when = fmt_published(ui, v->published);
     if (v->views < 0)
         return when;
-    Str views = counted(ui, v->live ? T_N_WATCHING : T_N_VIEWS, v->views);
+    Str views = fmt_counted(ui, v->live ? T_N_WATCHING : T_N_VIEWS, v->views);
     if (!when.n)
         return views;
     return str(arena_fmt(&ui->frame, "%.*s  ·  %.*s", (int)views.n, views.p, (int)when.n, when.p));

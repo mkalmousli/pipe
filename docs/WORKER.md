@@ -33,7 +33,8 @@ request, or longer than 1 MB, is ignored. Six requests run at once (two full res
 `count` is at most 100. A page can be shorter than `count` while `more` is true: the next `offset` is always
 the old one plus `count`.
 
-Answers to `resolve` can have two more fields:
+Answers to `resolve` can have more fields:
+- `"chapters":[{"at":SECONDS,"title"}]`, in order, at least two or none.
 - `"durable":true`: nothing better will come. A quick answer with it makes the full request superfluous: cancel it.
   That is so for every site except YouTube.
 - `"degraded":true` (full only): usable, but yt-dlp could not solve the JavaScript challenges. A reason to look for a

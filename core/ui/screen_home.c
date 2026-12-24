@@ -115,7 +115,7 @@ void home_page(Ui *ui, Page *p)
             for (int i = 0; i < ui->feed.n; i++)
                 more |= !ui->feed.src[i].done && !ui->feed.src[i].failed;
         }
-        y += cards_grid(ui, ID("feed"), &s->feed, x, y, w, 0, more && s->feed.n < PAGE_ITEMS, &reached);
+        y += cards_grid(ui, ID("feed"), &s->feed, x, y, w, CARD_FEED, more && s->feed.n < PAGE_ITEMS, &reached);
         if (reached)
             feed_more(ui);
     } else if (!ui->feed.started || feed_busy(ui)) {

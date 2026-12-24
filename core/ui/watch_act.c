@@ -81,6 +81,45 @@ void watch_rate(Ui *ui, float r)
     ui->toast_until = ui->now + SEC_NS;
 }
 
+void watch_sleep(Ui *ui, int minutes)
+{
+    ui->sleep_end = minutes < 0;
+    ui->sleep_at = minutes > 0 ? ui->now + (u64)minutes * 60 * SEC_NS : 0;
+    if (can(&ui->w))   // it may have been getting quieter already
+        ui->w.player.ops->volume(ui->w.player.self, watch_loudness(ui));
+}
+
+// The last twenty seconds get quieter, then the video pauses where it is.
+void watch_sleep_update(Ui *ui)
+{
+    const u64 fading = 20 * SEC_NS;
+    Watch *w = &ui->w;
+    if (!ui->sleep_at || !can(w))
+        return;
+    if (ui->now >= ui->sleep_at) {
+        ui->sleep_at = 0;
+        watch_pause(ui, true);
+        w->player.ops->volume(w->player.self, watch_loudness(ui));
+        ui_toast(ui, T_SLEPT);
+        return;
+    }
+    u64 left = ui->sleep_at - ui->now;
+    if (left > fading) {
+        ui_need(ui, left - fading);
+        return;
+    }
+    w->player.ops->volume(w->player.self, watch_loudness(ui) * (float)left / (float)fading);
+    ui_need(ui, SEC_NS / 10);
+}
+
+int watch_chapter(const Ui *ui, i64 us)
+{
+    int at = -1;
+    for (int i = 0; i < ui->w.n_chapters && ui->w.chapters[i].at_us <= us; i++)
+        at = i;
+    return at;
+}
+
 void watch_quality(Ui *ui, int height)
 {
     ui->w.max_height = height;

@@ -118,10 +118,27 @@ static float comments(Ui *ui, float x, float y, float w)
     return y - top;
 }
 
+static float list(Ui *ui, u64 id, const Items *l, float x, float y, float w, int place)
+{
+    float top = y;
+    for (int i = 0; i < l->n; i++) {
+        Rect r = {x, y, w, 0};
+        float h = card_list(ui, 0, r, l->v[i], place, false);
+        if (y < 2 * ui->H && y + h > -ui->H)
+            card_list(ui, id_at(id, (u64)i), r, l->v[i], place, true);
+        y += h;
+    }
+    return y - top;
+}
+
 static float related(Ui *ui, float x, float y, float w)
 {
     const Watch *k = &ui->w;
     float top = y;
+    if (ui->store.queue.n) {
+        y += heading(ui, x, y, T(T_QUEUE)) + UX(16);
+        y += list(ui, ID("queue"), &ui->store.queue, x, y, w, CARD_QUEUE) + UX(20);
+    }
     y += heading(ui, x, y, T(T_RELATED)) + UX(16);
     if (!k->related.n) {
         for (int i = 0; i < 5 && !k->related_done && !k->error; i++, y += UX(108)) {
@@ -131,13 +148,7 @@ static float related(Ui *ui, float x, float y, float w)
         }
         return y - top;
     }
-    for (int i = 0; i < k->related.n; i++) {
-        Rect r = {x, y, w, 0};
-        float h = card_list(ui, 0, r, k->related.v[i], 0, false);
-        if (y < 2 * ui->H && y + h > -ui->H)
-            card_list(ui, id_at(ID("related"), (u64)i), r, k->related.v[i], 0, true);
-        y += h;
-    }
+    y += list(ui, ID("related"), &k->related, x, y, w, CARD_FEED);
     return y - top;
 }
 

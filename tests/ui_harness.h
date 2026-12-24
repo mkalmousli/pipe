@@ -211,5 +211,13 @@ static void *swap_but(void *old, const char *where, Rect soft)
 
 __attribute__((unused)) static void *swap(void *old, const char *where) { return swap_but(old, where, (Rect){0}); }
 
+// Live videos cannot be sought in, so tests that open any card do without them.
+__attribute__((unused)) static void drop_live(Ui *ui)
+{
+    for (int i = ui->store.feed.n - 1; i >= 0; i--)
+        if (ui->store.feed.v[i]->v.live)
+            items_remove(&ui->store.feed, i);
+}
+
 __attribute__((unused)) static Page *top(void *c) { return page_top(ui_of(c)); }
 #endif
