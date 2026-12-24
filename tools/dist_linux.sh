@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 from=out/linux-release; dist=out/dist
-runtime=out/linux/runtime
+runtime=$from/runtime
 for f in $from/pipe $from/core.so $runtime; do [ -e "$f" ] || { echo "missing $f: run make release" >&2; exit 1; }; done
 rm -rf "$dist/pipe"; mkdir -p "$dist/pipe"
 cp -R "$from/pipe" "$from/core.so" "$runtime" "$dist/pipe/"
