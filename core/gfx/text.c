@@ -30,7 +30,7 @@ float gfx_text_height(Gfx *g, FontId f, float px)
     if (!face || !size) return 0;
     int ascent, descent, gap;
     stbtt_GetFontVMetrics(&face->stb,&ascent,&descent,&gap);
-    return ceilf((ascent-descent+MAX(gap,0))*stbtt_ScaleForPixelHeight(&face->stb,size/16.f));
+    return ceilf((ascent-descent+MAX(gap,0))*font_scale(face,size/16.f));
 }
 
 static void character(TextRun *r, u32 cp)
@@ -49,12 +49,12 @@ static void character(TextRun *r, u32 cp)
     int advance, bearing;
     stbtt_GetGlyphHMetrics(&face->stb,index,&advance,&bearing);
     bool mark = cp >= 0x300 && gfx_mark(cp);
-    float width = face->glyf.n ? advance*stbtt_ScaleForPixelHeight(&face->stb,r->px) : r->px;
+    float width = face->outlines ? advance*font_scale(face,r->px) : r->px;
     if (r->draw && cp != ' ' && cp != 0xa0) {
         float origin = r->x + (mark ? r->anchor : r->pen);
         float at = floorf(origin+.125f);
         int phase = CLAMP((int)((origin-at)*4.f+.5f),0,3);
-        if (!face->glyf.n) phase = 0;
+        if (!face->outlines) phase = 0;
         const Glyph *glyph = gfx_atlas_glyph(r->g,face,index,r->size,phase);
         if (glyph->page >= 0) {
             AtlasPage *p = &r->g->fonts->pages[glyph->page];
@@ -82,7 +82,7 @@ static float text(Gfx *g, FontId f, float px, float x, float y, Color c, Str s, 
     if (run.draw) {
         int ascent;
         stbtt_GetFontVMetrics(&face->stb,&ascent,NULL,NULL);
-        run.baseline = roundf(y+ascent*stbtt_ScaleForPixelHeight(&face->stb,run.px));
+        run.baseline = roundf(y+ascent*font_scale(face,run.px));
     }
     const char *end = s.p+s.n, *p = s.p;
     // Keep the common ASCII path allocation-free and stream directly into the batch.

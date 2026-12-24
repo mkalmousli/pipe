@@ -16,12 +16,12 @@ static void read_check(Range *r, i64 at, int n)
     }
 }
 
-typedef struct Refresher { Range *r; const char *url; Thread t; atomic_int done; } Refresher;
+typedef struct Refresher { Range *r; const char *url; Thread t; atomic_int done, go; } Refresher;
 static void *refresh_main(void *arg)
 {
     Refresher *f = arg;
     while (!range_info(f->r).needs_refresh) usleep(2000);
-    usleep(200000);                       // the extractor needs a while
+    for (int i = 0; i < 10000 && !atomic_load(&f->go); i++) usleep(2000);   // the extractor needs a while
     range_set_url(f->r, f->url, "");
     atomic_store(&f->done, 1);
     return NULL;
@@ -58,8 +58,12 @@ int main(void)
         atomic_store(&site.old_until, DEATH[i]);
         Refresher f = {.r = range_open(http, old, "", 4 << 20), .url = good};
         CHECK(thread_start(&f.t, "refresh", refresh_main, &f));
+        // What is there is read without waiting for the new link, which only comes afterwards. Far into the file the
+        // reader may need it earlier.
+        if (DEATH[i] > 3 << 20) atomic_store(&f.go, 1);
         read_check(f.r, 0, (int)DEATH[i]);
-        if (DEATH[i] > 100) CHECK(!atomic_load(&f.done) || DEATH[i] > 3 << 20);  // no waiting for what is there
+        if (DEATH[i] > 100) CHECK(!atomic_load(&f.done) || DEATH[i] > 3 << 20);
+        atomic_store(&f.go, 1);
         read_check(f.r, DEATH[i], (int)(SIZE - DEATH[i]));
         thread_join(&f.t);
         CHECK(!range_info(f.r).needs_refresh);

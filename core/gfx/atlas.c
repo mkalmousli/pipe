@@ -89,7 +89,7 @@ static u8 *raster(Glyph *glyph)
 {
     const FontFace *face = glyph->face;
     float px = glyph->size/16.f;
-    if (!face->glyf.n) {
+    if (!face->outlines) {
         int ppem = 0, adv = 0, w,h;
         FontSpan png = font_emoji(face,glyph->index,(int)px,&ppem,&adv);
         if (!png.p) return NULL;
@@ -113,19 +113,18 @@ static u8 *raster(Glyph *glyph)
         glyph->color = true;
         return pixels;
     }
-    if (!font_glyph_ok(face,glyph->index)) return NULL;
-    float scale = stbtt_ScaleForPixelHeight(&face->stb,px);
+    float scale = font_scale(face,px);
     float phase = glyph->phase*.25f;
-    int x0,y0,x1,y1;
-    stbtt_GetGlyphBitmapBoxSubpixel(&face->stb,glyph->index,scale,scale,phase,0,&x0,&y0,&x1,&y1);
-    int w = x1-x0, h = y1-y0;
+    int box[4];
+    if (!font_box(face,glyph->index,scale,phase,box)) return NULL;
+    int w = box[2]-box[0], h = box[3]-box[1];
     if (w <= 0 || h <= 0 || w > ATLAS_EDGE-2 || h > ATLAS_EDGE-2) return NULL;
     glyph->w = w;
     glyph->h = h;
-    glyph->dx = x0;
-    glyph->dy = y0;
+    glyph->dx = box[0];
+    glyph->dy = box[1];
     u8 *pixels = NEW_N(u8,(size_t)(w+2)*(h+2));
-    stbtt_MakeGlyphBitmapSubpixel(&face->stb,pixels+w+3,w,h,w+2,scale,scale,phase,0,glyph->index);
+    font_draw(face,glyph->index,scale,phase,box,pixels+w+3,w+2);
     return pixels;
 }
 

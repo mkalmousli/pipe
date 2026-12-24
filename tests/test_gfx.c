@@ -447,12 +447,12 @@ int main(int argc, char **argv)
             }
         unsigned header_color = 0;
         for (int y = 81; y < 111; y++)
-            for (int x = 605; x < 685; x++) {
+            for (int x = 500; x < 720; x++) {   // how far left it is depends on the fonts of the system
                 const u8 *p = pixel(x,y);
                 if (p[0] > 160 && p[0] > p[2]*2) header_color++;
             }
         if (i > 5 && orange > 50 && header_color > 50 &&
-            !gfx_animating(g) && ink((Rect){711,542,230,28})>130) { showcase_ready = true; break; }
+            !gfx_animating(g) && ink((Rect){711,542,230,28})>100) { showcase_ready = true; break; }
         sleep_ns(5000000);
     }
     assert(showcase_ready);

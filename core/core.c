@@ -16,6 +16,7 @@
 #define PIPE_FEED ""
 #endif
 #define PICTURES_NS UINT64_C(1500000000)   // so long prepare() waits for pictures
+#define FONTS_NS UINT64_C(8000000000)      // and for fonts; the old core draws meanwhile, boxes instead of letters are worse
 #define FADE_NS UINT64_C(180000000)        // gfx fades fresh pictures in; the first frame must not show that
 
 typedef struct Core {
@@ -81,7 +82,7 @@ static int core_prepare(void *core, const PipeHandoff *preview, uint64_t budget_
     if (now_ns() - now > budget_ns / 2)
         return 0;
     Str state = {preview->state, preview->state_len};
-    bool fonts = now - c->prepared_at >= PICTURES_NS || gfx_fonts_ready(ui->g, state, &c->fonts_at);
+    bool fonts = now - c->prepared_at >= FONTS_NS || gfx_fonts_ready(ui->g, state, &c->fonts_at);
     if (!c->pictures_at && now - c->prepared_at < PICTURES_NS) {
         Arena a = {0};
         Str urls[MAX_PICTURES];

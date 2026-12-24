@@ -90,17 +90,20 @@ bool font_face(FontFace *f, FontSpan bytes, unsigned face)
     FontSpan hmtx = table(bytes,at,"hmtx"), maxp = table(bytes,at,"maxp");
     FontSpan loca = table(bytes,at,"loca"), glyf = table(bytes,at,"glyf");
     FontSpan cblc = table(bytes,at,"CBLC"), cbdt = table(bytes,at,"CBDT");
+    FontSpan cff = glyf.n ? (FontSpan){0} : table(bytes,at,"CFF ");
     if (head.n < 54 || hhea.n < 36 || maxp.n < 6) return false;
     unsigned glyphs = font_u16(maxp.p+4), metrics = font_u16(hhea.p+34);
     int ascent = font_i16(hhea.p+4), descent = font_i16(hhea.p+6);
+    unsigned em = font_u16(head.p+18);
     int loc_type = font_i16(head.p+50);
-    if (!metrics || metrics > glyphs || hmtx.n < 4*metrics + 2*(glyphs-metrics) ||
+    if (em < 16 || em > 16384 || !metrics || metrics > glyphs || hmtx.n < 4*metrics + 2*(glyphs-metrics) ||
         ascent-descent < 16 || loc_type < 0 || loc_type > 1) return false;
-    if (!glyf.n && (!cblc.n || !cbdt.n)) return false;
+    if (cff.n && !font_cff_ok(cff,glyphs)) return false;
+    if (!glyf.n && !cff.n && (!cblc.n || !cbdt.n)) return false;
     if (glyf.n && loca.n < (glyphs+1)*(loc_type ? 4u : 2u)) return false;
     FontSpan map = cmap(table(bytes,at,"cmap"));
     if (!map.p) return false;
-    *f = (FontFace){.cmap=map,.glyf=glyf,.loca=loca,.cblc=cblc,.cbdt=cbdt,.glyphs=glyphs};
+    *f = (FontFace){.cmap=map,.glyf=glyf,.loca=loca,.cff=cff,.outlines=glyf.n || cff.n,.cblc=cblc,.cbdt=cbdt,.glyphs=glyphs,.em=em};
     // Supply only validated TrueType tables. This avoids stb's unbounded CFF parser.
     f->stb = (stbtt_fontinfo){
         .data=(u8 *)bytes.p,.fontstart=(int)at,.numGlyphs=glyphs,

@@ -88,6 +88,10 @@ static void catalog(Scan *s, const char *path, const char *name)
     c->color = coverage[1] != 0;
     c->score = (strstr(name,"Regular") || strstr(name,"DejaVuSans.") ||
                 strstr(name,"wqy-zenhei") || strstr(name,"Arial")) ? 4 : 0;
+    if (strstr(name,"Sans")) c->score += 2;   // like the bundled font; the others are for books and posters
+    static const char *const special[] = {"Serif","Rashi","Kufi","Looped","Nastaliq","Condensed"};
+    for (int i = 0; i < COUNT(special); i++)
+        if (strstr(name,special[i])) c->score -= 3;
     if (strstr(name,"Italic") || strstr(name,"Bold") || strstr(name,"Mono")) c->score -= 2;
     b->catalog[b->fonts++] = c;
 }
@@ -171,7 +175,7 @@ static const FontFace *match(Candidate *c, u32 cp, bool color)
 {
     for (unsigned i = 0; i < c->nfaces; i++) {
         FontFace *f = &c->faces[i];
-        if (color ? !f->cbdt.n : !f->glyf.n) continue;
+        if (color ? !f->cbdt.n : !f->outlines) continue;
         int index = font_index(f,cp);
         if (!index) continue;
         if (color) {

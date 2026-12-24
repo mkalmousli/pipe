@@ -1,4 +1,5 @@
 #include "font.h"
+#include <math.h>
 #include <stdlib.h>
 
 #define STBTT_malloc(n,u) ((void)(u),xalloc(n))
@@ -147,4 +148,53 @@ void font_check_outlines(FontFace *f)
 bool font_glyph_ok(const FontFace *f, int glyph)
 {
     return glyph >= 0 && glyph < f->glyphs && (!f->checked || f->checked[glyph]);
+}
+
+float font_scale(const FontFace *f, float px)
+{
+    return px*(2048.f/(1984+494))/f->em;
+}
+
+bool font_box(const FontFace *f, int glyph, float scale, float shift, int box[4])
+{
+    if (!font_glyph_ok(f,glyph)) return false;
+    if (!f->cff.n) {
+        stbtt_GetGlyphBitmapBoxSubpixel(&f->stb,glyph,scale,scale,shift,0,&box[0],&box[1],&box[2],&box[3]);
+        return true;
+    }
+    CffShape s;
+    if (!font_cff_shape(f->cff,glyph,&s)) return false;
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    for (int i = 0; i < s.n; i++) {   // a curve stays inside its control points
+        const stbtt_vertex *v = &s.v[i];
+        bool cubic = v->type == STBTT_vcubic;
+        int xs[] = {v->x,cubic ? v->cx : v->x,cubic ? v->cx1 : v->x}, ys[] = {v->y,cubic ? v->cy : v->y,cubic ? v->cy1 : v->y};
+        for (int k = 0; k < 3; k++) {
+            bool first = !i && !k;
+            x0 = first ? xs[k] : MIN(x0,xs[k]);
+            x1 = first ? xs[k] : MAX(x1,xs[k]);
+            y0 = first ? ys[k] : MIN(y0,ys[k]);
+            y1 = first ? ys[k] : MAX(y1,ys[k]);
+        }
+    }
+    free(s.v);
+    box[0] = (int)floorf(x0*scale+shift);
+    box[1] = (int)floorf(-y1*scale);
+    box[2] = (int)ceilf(x1*scale+shift);
+    box[3] = (int)ceilf(-y0*scale);
+    return true;
+}
+
+void font_draw(const FontFace *f, int glyph, float scale, float shift, const int box[4], u8 *out, int stride)
+{
+    int w = box[2]-box[0], h = box[3]-box[1];
+    if (!f->cff.n) {
+        stbtt_MakeGlyphBitmapSubpixel(&f->stb,out,w,h,stride,scale,scale,shift,0,glyph);
+        return;
+    }
+    CffShape s;
+    if (!font_cff_shape(f->cff,glyph,&s)) return;
+    stbtt__bitmap map = {.w=w,.h=h,.stride=stride,.pixels=out};
+    if (s.n) stbtt_Rasterize(&map,0.35f,s.v,s.n,scale,scale,shift,0,box[0],box[1],1,NULL);
+    free(s.v);
 }

@@ -137,10 +137,26 @@ static void dump(const char *path, const u8 *p)
     fclose(f);
 }
 
+// The first search for fonts takes seconds on a new system, and until then there are boxes in place of some letters.
+static void wait_for_fonts(void *c)
+{
+    PipeHandoff all = {.size = sizeof all};
+    core->snapshot(c, &all);
+    Buf state = {0};
+    buf_add(&state, all.state, all.state_len);
+    size_t at = 0;
+    for (int i = 0; !gfx_fonts_ready(ui_of(c)->g, (Str){state.p, state.n}, &at); i++) {
+        assert(i < 30000);
+        sleep_ns(1000000);
+    }
+    buf_free(&state);
+}
+
 // Gives everything to a second core as the host does it and expects the very same picture and state. In `soft`
 // the picture may differ: thumbnails there were first loaded for a larger place and are now decoded to fit.
 static void *swap_but(void *old, const char *where, Rect soft)
 {
+    wait_for_fonts(old);
     PipeHandoff preview = {.size = sizeof preview}, h = {.size = sizeof h}, again = {.size = sizeof again};
     core->snapshot(old, &preview);
     Buf copy = {0};
