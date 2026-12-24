@@ -47,6 +47,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     static native void nFocus(boolean on);
     static native boolean nKey(boolean down, int code, int meta, int repeat, int base, int typed);
     static native void nTap(int key);
+    static native void nSeek(float seconds);
     static native void nPointer(int type, int id, int button, boolean touch, float x, float y, float dx, float dy);
     static native void nBack(int type, float progress);
     static native void nType(String old, String now);
@@ -54,13 +55,13 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
 
     // PIPE_KEY_* of abi/pipe_abi.h.
     static final int KEY_BACK = 264, KEY_PLAY_PAUSE = 266, KEY_PLAY = 267, KEY_PAUSE = 268, KEY_STOP = 269,
-        KEY_NEXT = 270, KEY_PREV = 271, KEY_REWIND = 272, KEY_FORWARD = 273;
+        KEY_NEXT = 270, KEY_PREV = 271, KEY_REWIND = 272, KEY_FORWARD = 273,
+        KEY_SHUFFLE = 276, KEY_CLOSE = 277;
     private static final int FORM_TOUCH = 1, FORM_TV = 2;
 
     // What the core asked for. Static: it outlives an activity that Android throws away.
     static Main me;
     static boolean playing, visible;
-    static String title = "";
     private static boolean full, typing;
 
     private Screen view;
@@ -255,7 +256,11 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     static void buzz(boolean firm) {
         ui(m -> m.view.performHapticFeedback(firm ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.CLOCK_TICK));
     }
-    static void title(String s) { title = s; Play.refreshSoon(); }
+    static void title(String s) {}            // of the window; what plays comes with now()
+    static void now(boolean open, String title, String artist, String picture, long at, long length, float rate, int flags) {
+        Play.now = open ? new Play.Now(title, artist, picture, at, length, rate, flags) : null;
+        Play.refreshSoon();
+    }
     static void copy(String s) {
         ui(m -> ((ClipboardManager) m.getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Pipe", s)));
     }

@@ -5,7 +5,8 @@
 #include "../../abi/pipe_abi.h"
 #include "item.h"
 
-enum { STORE_HISTORY = 400, STORE_SAVED = 1000, STORE_SUBS = 500, STORE_SEARCHES = 30, STORE_FEED = 60, STORE_HIDDEN = 300, STORE_QUEUE = 100, STORE_SHELF = 14 };
+enum { STORE_HISTORY = 400, STORE_SAVED = 1000, STORE_SUBS = 500, STORE_SEARCHES = 30, STORE_FEED = 60, STORE_HIDDEN = 300, STORE_QUEUE = 100, STORE_PLAYED = 60, STORE_SHELF = 14 };
+enum { REPEAT_OFF, REPEAT_ALL, REPEAT_ONE };
 typedef struct Settings {
     int max_height;            // 0 automatic
     bool light, captions, autoplay, saver, muted;
@@ -15,6 +16,8 @@ typedef struct Settings {
     int size;                  // 0..3, see ui_sizes
     int view;                  // 0 automatic, else 1 + PIPE_FORM_*
     int sort;                  // of the library
+    int repeat;                // REPEAT_*
+    bool sound_only;           // music in a pocket or a car: no picture is loaded
     int load_ms;               // how long a video usually takes to begin
     float volume;              // 0..1
     char caption_lang[24];     // the language chosen last
@@ -29,6 +32,7 @@ typedef struct Store {
     Items subs, history, saved;   // newest first
     Items hidden;                 // not to be suggested; is_list: a whole channel
     Items queue;                  // plays before anything else, first one first
+    Items played;                 // what came before the open video, newest first: the way back
     Items feed;                   // shown at once at the next start
     Items shelf_new, shelf_like;  // rows of the home page: from subscriptions, and like one video
     char *shelf_title;            // of that video, owned, or NULL
@@ -65,6 +69,8 @@ bool store_list_toggle(Store *s, int list, const Item *it); // true: now in it
 void store_list_delete(Store *s, int list);
 void store_lists_json(Buf *b, const Store *s);               // store_lists.c, for store.c
 void store_lists_parse(Store *s, const J *o);
+void store_queue_move(Store *s, int from, int to);
+void store_queue_shuffle(Store *s, u64 seed);
 void store_shelf_clear(Store *s);
 void store_unqueue(Store *s, Str key);
 bool store_toggle_saved(Store *s, const Item *it);          // true: now saved

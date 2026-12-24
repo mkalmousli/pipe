@@ -26,11 +26,30 @@ static pthread_mutex_t beep_lock = PTHREAD_MUTEX_INITIALIZER;
 static u64 beeps[MAX_BEEPS];
 static int n_beeps;
 
+// Phones: the device needs a moment to start, then takes everything its large buffer holds, then 40 ms at a time.
+static atomic_bool phone;
+static void phone_main(AudioOut *a)
+{
+    static float s[2 * 1920];
+    for (bool off = true; !atomic_load(&a->stop);) {
+        if (atomic_load(&a->paused)) {
+            off = true;
+            sleep_ns(2000000);
+            continue;
+        }
+        if (off) sleep_ns(120000000);
+        for (int i = 0; i < (off ? 4 : 1); i++) CHECK(a->fill(a->ctx, s, 1920, RATE) <= 1920);
+        off = false;
+        sleep_ns(40000000);
+    }
+}
+
 static void *device_main(void *arg)
 {
     AudioOut *a = arg;
     float s[960];
     int quiet = RATE;
+    if (atomic_load(&phone)) return phone_main(a), NULL;
     for (u64 next = now_ns(); !atomic_load(&a->stop); next += 9970000) {      // 480 frames
         u64 now = now_ns();
         if (next > now) sleep_ns(next - now);
@@ -68,9 +87,9 @@ u64 audio_underruns(const AudioOut *a) { return a->underruns; }
 void audio_close(AudioOut *a) { atomic_store(&a->stop, true); thread_join(&a->t); free(a); }
 
 // ---- a GL that remembers the luma plane of every texture ----
-static struct { int w, h, left, right; bool alive; } tex[64];
+static struct { int w, h, left, right; bool alive; } tex[256];
 static unsigned bound, n_tex;
-static void gen_textures(int n, unsigned *id) { while (n--) { CHECK(++n_tex < 64); tex[n_tex].alive = true; *id++ = n_tex; } }
+static void gen_textures(int n, unsigned *id) { while (n--) { CHECK(++n_tex < COUNT(tex)); tex[n_tex].alive = true; *id++ = n_tex; } }
 static void delete_textures(int n, const unsigned *id) { for (; n--; id++) { CHECK(tex[*id].alive); tex[*id].alive = false; } }
 static void bind_texture(unsigned t, unsigned id) { (void)t; CHECK(!id || tex[id].alive); bound = id; }
 static void tex_parameter(unsigned t, unsigned n, int v) { (void)t, (void)n, (void)v; }
@@ -218,6 +237,59 @@ static void test_drift(int seconds)
     close_player(&p, 400);
 }
 
+// The picture goes and comes back while the sound plays on without a gap.
+static void test_sound_only(void)
+{
+    PipePlayer p = open_player("", 1000000, false);
+    for (u64 limit = now_ns() + 5000000000; picture(&p) < 30; usleep(2000)) CHECK(now_ns() < limit);
+    u64 underruns = state(&p).audio_underruns;
+    i64 last = state(&p).position_us;
+    u64 looked = now_ns();
+    p.ops->max_height(p.self, -1);
+    for (u64 limit = now_ns() + 1500000000; now_ns() < limit; usleep(2000)) {
+        PipePlayerState s = state(&p);
+        i64 passed = (i64)(now_ns() - looked) / 1000;      // a busy machine may look late, too
+        looked = now_ns();
+        if (s.status != PIPE_PLAYER_PLAYING || s.position_us < last || s.position_us - last > passed + 100000)
+            fprintf(stderr, "status %d, from %lld to %lld in %lld us, %d underruns\n", (int)s.status, (long long)last,
+                    (long long)s.position_us, (long long)passed, (int)s.audio_underruns);
+        CHECK(s.status == PIPE_PLAYER_PLAYING && s.position_us >= last && s.position_us - last <= passed + 100000);
+        last = s.position_us;
+    }
+    CHECK(state(&p).height == 0);
+    p.ops->max_height(p.self, 0);
+    int n = 0;
+    for (u64 limit = now_ns() + 5000000000; !state(&p).height || (n = picture(&p)) < last / 40000; usleep(2000)) CHECK(now_ns() < limit);
+    CHECK(llabs((i64)n * 40000 - state(&p).position_us) < 200000 && state(&p).audio_underruns == underruns);
+    p.ops->max_height(p.self, -1);
+    p.ops->seek(p.self, 9000000);   // both at once
+    for (u64 limit = now_ns() + 5000000000; state(&p).position_us < 9100000; usleep(2000)) CHECK(now_ns() < limit);
+    close_player(&p, 400);
+    p = open_player("", 2000000, false);
+    p.ops->max_height(p.self, -1);   // before anything was opened
+    for (u64 limit = now_ns() + 5000000000; state(&p).position_us < 2500000 || state(&p).height; usleep(2000)) CHECK(now_ns() < limit);
+    p.ops->max_height(p.self, 0);
+    for (u64 limit = now_ns() + 5000000000; picture(&p) < 62; usleep(2000)) CHECK(now_ns() < limit);
+    close_player(&p, 400);
+}
+
+// Sound that starts late and swallows a lot at once must neither run dry at the start nor stop the video for good.
+static void test_phone(void)
+{
+    atomic_store(&phone, true);
+    for (int i = 0; i < 6; i++) {
+        PipePlayer p = open_player("", 1000000 * i, false);
+        u64 limit = now_ns() + 4000000000;
+        for (; state(&p).position_us < 1000000 * i + 700000; usleep(2000)) {
+            picture(&p);
+            CHECK(now_ns() < limit);
+        }
+        CHECK(state(&p).audio_underruns <= 1);   // a busy machine may miss one, a loop has many
+        close_player(&p, 400);
+    }
+    atomic_store(&phone, false);
+}
+
 static void test_open_close(int times)
 {
     for (int i = 0; i < times; i++) {
@@ -244,6 +316,9 @@ int main(void)
     site_start(&site);
     http = http_new(NULL);
     test_seek();
+    test_sound_only();
+    test_phone();
+    fprintf(stderr, "phone: ok\n");
     puts("seek: ok");
     n_tex = bound = 0;
     test_drift(12);

@@ -1,5 +1,5 @@
-// The Android sound output against a device like the ones in phones: it takes 40 ms at once, says "started" only
-// after it was given sound, and notices changes of its state only when it is written to or asked to look.
+// The Android sound output against a device like the ones in phones: it takes 40 ms at once, starts only
+// when its buffer is full, and notices changes of its state only when it is written to or asked to look.
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +20,7 @@ static struct AAudioStream device;
 static void look(AAudioStream *s)        // what the real one calls updateStateMachine
 {
     atomic_store(&gaps, s->xruns);
-    if (s->state == AAUDIO_STREAM_STATE_STARTING && s->written > s->read)
+    if (s->state == AAUDIO_STREAM_STATE_STARTING && s->written - s->read >= s->size)
         s->state = AAUDIO_STREAM_STATE_STARTED, s->since = now_ns();
     if (s->state == AAUDIO_STREAM_STATE_PAUSING) s->state = AAUDIO_STREAM_STATE_PAUSED;
     if (s->state == AAUDIO_STREAM_STATE_FLUSHING) s->state = AAUDIO_STREAM_STATE_FLUSHED, s->written = s->read;
@@ -86,10 +86,13 @@ int32_t AAudioStream_getXRunCount(AAudioStream *s) { return s->xruns; }
 #include "../core/media/audio_null.c"
 
 static atomic_int frames_given, wrong_rate;
+static atomic_bool restart;   // the player notices another rate and begins again: a flush while the device is starting
+static AudioOut *output;
 static int fill(void *ctx, float *out, int frames, int rate)
 {
     (void)ctx;
     memset(out, 0, (size_t)frames * 2 * sizeof *out);
+    if (atomic_exchange(&restart, false)) audio_flush(output);
     atomic_fetch_add(rate == 44100 ? &frames_given : &wrong_rate, frames);
     return frames;
 }
@@ -98,6 +101,7 @@ int main(void)
 {
     AudioOut *a = audio_open(fill, NULL);
     assert(a);
+    output = a;
     sleep_ns(100000000);
     for (int round = 0; round < 3; round++) {
         audio_pause(a, false);
@@ -112,6 +116,24 @@ int main(void)
         if (round) audio_flush(a);
         sleep_ns(120000000);
         assert(atomic_load(&state_seen) != AAUDIO_STREAM_STATE_STARTED);
+    }
+    for (int round = 0; round < 3; round++) {   // stopped or begun again before it has started
+        atomic_store(&frames_given, 0);
+        atomic_store(&wrong_rate, 0);
+        atomic_store(&restart, true);
+        audio_pause(a, false);
+        if (round == 2) {
+            sleep_ns(6000000);
+            audio_pause(a, true);
+            sleep_ns(400000000);
+            assert(atomic_load(&state_seen) != AAUDIO_STREAM_STATE_STARTED);
+            audio_pause(a, false);
+        }
+        sleep_ns(1000000000);
+        fprintf(stderr, "restart %d: %d frames, %d opened\n", round, atomic_load(&frames_given), atomic_load(&opened));
+        assert(atomic_load(&opened) == 1 && atomic_load(&frames_given) > 38000 && !atomic_load(&wrong_rate));
+        audio_pause(a, true);
+        sleep_ns(120000000);
     }
     audio_close(a);
     puts("ok");

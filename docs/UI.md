@@ -96,3 +96,15 @@ Phones and TVs show one section at a time, `Page.tab`: up next, comments, about.
 comment that names a moment leads there. `extras.c` holds what makes watching smoother: `watch_skip` jumps over a part once,
 so going back into it shows it; `retry_due` tries again after 3, 8, 20 and 45 s; `loading_note` tells the stage and the time
 the last videos needed (`Settings.load_ms`).
+
+## Queue, notification, audio only
+- `queue.c` owns the order: `store.queue` waits, `store.played` lies behind. `watch_prev`, `watch_next` and `watch_play_next`
+  are the only ways through it; buttons, keys and the notification all end there.
+- `now.c` tells the host what plays (`PipeHost.now_playing`), after every frame and only when something changed. The host
+  answers with keys and `PIPE_EV_SEEK`.
+- Audio only is `Settings.sound_only`. `watch_limit()` turns it, or an app nobody looks at, into a max_height of -1: the
+  player then drops the picture and the sound plays on. `sound_button()` is the one switch, wherever it is drawn.
+
+## The TV page of a video
+- `screen_tv.c`. `Watch.panel` says what is beside the picture; menus of the player take the same place. Back closes it.
+- Scrolling down lays the rows over the running video.

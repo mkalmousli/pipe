@@ -10,7 +10,7 @@ static float part_of(i64 us, i64 all)
     return all > 0 ? CLAMP((float)((double)us / (double)all), 0.f, 1.f) : 0;
 }
 
-static void scrub_bar(Ui *ui, float x, float cy, float w)
+void scrub_bar(Ui *ui, float x, float cy, float w, Color ink)
 {
     Watch *k = &ui->w;
     i64 all = k->ps.duration_us > 0 ? k->ps.duration_us : MAX(k->video->v.duration_s, 0) * 1000000;
@@ -31,8 +31,8 @@ static void scrub_bar(Ui *ui, float x, float cy, float w)
     i64 pos = watch_position(ui);
     float up = anim(ui, ID("scrub"), st & (HOT | HELD | FOCUSED) ? 1 : 0, 120), h = UX(4 + 2 * up), y = roundf(cy - h / 2);
     float now = part_of(pos, all) * w, loaded = part_of(k->ps.buffered_us, all) * w;
-    gfx_rect(ui->g, (Rect){x, y, w, h}, h / 2, 0xffffff40);
-    gfx_rect(ui->g, (Rect){x, y, fmaxf(loaded, now), h}, h / 2, 0xffffff60);
+    gfx_rect(ui->g, (Rect){x, y, w, h}, h / 2, with_alpha(ink, 0.25f));
+    gfx_rect(ui->g, (Rect){x, y, fmaxf(loaded, now), h}, h / 2, with_alpha(ink, 0.38f));
     gfx_rect(ui->g, (Rect){x, y, now, h}, h / 2, ui->t->accent);
     for (int i = 1; i < k->n_chapters; i++)   // the first one begins with the video
         if (k->chapters[i].at_us < all)
@@ -99,12 +99,19 @@ static void clock_text(Ui *ui, float x, float cy)
 static void middle(Ui *ui, Rect r)
 {
     Watch *w = &ui->w;
-    float cx = r.x + r.w / 2, cy = r.y + r.h / 2, d = UX(64), gap = fminf(UX(92), r.w * 0.24f);
+    float cx = r.x + r.w / 2, cy = r.y + r.h / 2, d = UX(64), gap = fminf(UX(84), r.w * 0.225f);
     gfx_rect(ui->g, (Rect){cx - d / 2, cy - d / 2, d, d}, d / 2, 0x00000070);
     if (icon_button(ui, ID("play"), cx, cy, 64, w->paused || w->ps.status == PIPE_PLAYER_ENDED ? IC_PLAY : IC_PAUSE, WHITE,
                     HIT_ENTRY)) {
         watch_pause(ui, !(w->paused || w->ps.status == PIPE_PLAYER_ENDED));
         watch_controls(ui);
+    }
+    float side = fminf(gap * 1.8f, r.w / 2 - UX(24));
+    if (icon_button(ui, ID("touch-prev"), cx - side, cy, 48, IC_PREV, WHITE, 0))
+        watch_prev(ui);
+    if (watch_next(ui) && icon_button(ui, ID("touch-next"), cx + side, cy, 48, IC_NEXT, WHITE, 0)) {
+        watch_play_next(ui);
+        return;
     }
     if (w->ps.live)
         return;
@@ -118,8 +125,9 @@ void controls_draw(Ui *ui, Rect r, float alpha)
 {
     Watch *w = &ui->w;
     bool touch = touch_ui(ui);
-    float edge = ui->immersive ? UX(ui->tv ? 56 : 24) : UX(touch ? 14 : 20), x = r.x + edge, right = r.x + r.w - edge;
-    float low = r.y + r.h - UX(ui->tv ? 36 : 6) - (ui->immersive ? ui->in_b : 0);
+    bool small = ui->tv && r.w < ui->W * 0.9f;   // a panel is beside it
+    float edge = small ? UX(18) : ui->immersive ? UX(ui->tv ? 56 : 24) : UX(touch ? 14 : 20), x = r.x + edge, right = r.x + r.w - edge;
+    float low = r.y + r.h - UX(ui->tv && !small ? 36 : 6) - (ui->immersive ? ui->in_b : 0);
     set_alpha(ui, alpha);
     if (touch)
         gfx_rect(ui->g, r, 0, 0x00000058);
@@ -128,7 +136,7 @@ void controls_draw(Ui *ui, Rect r, float alpha)
     if (ui->immersive || touch || !ui->wide)
         gfx_gradient(ui->g, (Rect){r.x, r.y, r.w, fminf(r.h * 0.4f, UX(110))}, 0, 0x000000b0, 0x00000000);
     ui->group = GROUP_CONTROLS;
-    float ty = r.y + UX(ui->tv ? 48 : 28) + (ui->immersive ? ui->in_t : 0);
+    float ty = r.y + UX(ui->tv && !small ? 48 : 28) + (ui->immersive ? ui->in_t : 0);
     float tx = x;
     if (!ui->tv && (ui->immersive || !ui->wide)) {
         if (icon_button(ui, ID("leave"), x + UX(10), ty, 44, IC_BACK, WHITE, 0)) {
@@ -139,7 +147,7 @@ void controls_draw(Ui *ui, Rect r, float alpha)
         }
         tx += UX(44);
     }
-    if (ui->immersive)
+    if (ui->immersive && !small)
         draw_line(ui, FONT_BOLD, ui->tv ? TS_TITLE : TS_HEAD, tx, ty - text_h(ui, FONT_BOLD, ui->tv ? TS_TITLE : TS_HEAD) / 2, right - tx,
                   WHITE, w->video->v.title);
     float cy = low - UX(24), cx = x;
@@ -148,10 +156,10 @@ void controls_draw(Ui *ui, Rect r, float alpha)
         clock_text(ui, x, cy - UX(8));
         cy -= UX(8);
         if (!w->ps.live)
-            scrub_bar(ui, x, low - UX(8), right - x);
+            scrub_bar(ui, x, low - UX(8), right - x, WHITE);
     } else {
         if (!w->ps.live)
-            scrub_bar(ui, x, cy - UX(32), right - x);
+            scrub_bar(ui, x, cy - UX(32), right - x, WHITE);
         if (icon_button(ui, ID("play"), cx + UX(16), cy, 44, w->paused || w->ps.status == PIPE_PLAYER_ENDED ? IC_PLAY : IC_PAUSE, WHITE,
                         HIT_ENTRY | HIT_FIRST)) {
             watch_pause(ui, !(w->paused || w->ps.status == PIPE_PLAYER_ENDED));
@@ -177,6 +185,27 @@ void controls_draw(Ui *ui, Rect r, float alpha)
     if (w->n_tracks) {
         if (icon_button(ui, ID("captions"), bx, cy, 44, IC_CAPTIONS, w->track >= 0 ? ui->t->accent : WHITE, 0))
             watch_track(ui, w->track >= 0 ? -1 : -2);
+        bx -= UX(46);
+    }
+    if (ui->tv) {
+        if (icon_button(ui, ID("panel-comments"), bx, cy, 44, IC_COMMENT, w->panel == PANEL_COMMENTS ? ui->t->accent : WHITE, 0))
+            tv_panel(ui, PANEL_COMMENTS);
+        bx -= UX(46);
+    }
+    if (icon_button(ui, ID("panel-next"), bx, cy, 44, IC_QUEUE, w->panel == PANEL_NEXT ? ui->t->accent : WHITE, 0)) {
+        if (ui->tv)
+            tv_panel(ui, PANEL_NEXT);
+        else if (watch_shown(ui))
+            nav_push(ui, page_new(PG_QUEUE, ""));
+    }
+    if (touch) {   // always at the same corner of the picture
+        float by = ty;
+        bool on = ui->store.set.sound_only;
+        sound_button(ui, ID("sound-only-touch"), right + UX(6), by, WHITE);
+        if (on)
+            draw_text_right(ui, FONT_BOLD, TS_LABEL, right - UX(44), by - text_h(ui, FONT_BOLD, TS_LABEL) / 2, WHITE, T(T_SOUND_ONLY));
+    } else {
+        sound_button(ui, ID("sound-only-row"), bx - UX(24), cy, WHITE);
     }
     ui->group = GROUP_PAGE;
     set_alpha(ui, 1);

@@ -96,12 +96,61 @@ static void open_streams(Player *p, i64 us)
     p->late_seen = p->decoded_seen = 0;
 }
 
+// Only the sound goes on. It does not notice, unless it came with the picture.
+static void drop_video(Player *p)
+{
+    if (!p->vd && !p->next_vd)
+        return;
+    if (!p->ad || p->ad == p->vd) {
+        open_streams(p, MAX(sound_clock(p->sound, now_ns()), 0));
+        return;
+    }
+    forget_next(p);
+    pthread_mutex_lock(&p->lock);
+    Video *old = p->video;
+    if (old)
+        p->late_before += video_info(old).late;
+    p->video = NULL;
+    pthread_mutex_unlock(&p->lock);
+    video_free(old);
+    demux_unref(p->vd);
+    p->vd = NULL;
+}
+
+// The picture comes back beside the sound that plays.
+static void add_video(Player *p, int v)
+{
+    i64 us = sound_clock(p->sound, now_ns());
+    if (us < 0)
+        us = 0;
+    if (select_audio(p->streams.s, p->streams.n, v) == v) {   // both in one file
+        open_streams(p, us);
+        return;
+    }
+    p->next_vd = open_demux(p, v, true, false, false, us);
+    Video *video = open_video(p, p->next_vd, us);
+    pthread_mutex_lock(&p->lock);
+    p->next = video;
+    p->promoted = false;
+    pthread_mutex_unlock(&p->lock);
+    p->stepped_at = now_ns();
+}
+
 // Replaces the picture source without touching the sound, unless both come from one stream.
 static void change_video(Player *p)
 {
-    if (!p->vd || p->failed)
+    if ((!p->vd && !p->ad) || p->failed)
         return;
     int v = select_video(p->streams.s, p->streams.n, &p->limits);
+    if (v < 0 && p->limits.max_height < 0) {
+        drop_video(p);
+        return;
+    }
+    if (!p->vd) {
+        if (v >= 0 && !p->next_vd)
+            add_video(p, v);
+        return;
+    }
     const StreamInfo *now = demux_stream(p->next_vd ? p->next_vd : p->vd);
     if (v < 0 || !strcmp(p->streams.s[v].id, now->id))
         return;
@@ -402,8 +451,10 @@ void *control_main(void *arg)
     pthread_mutex_init(&p->times.lock, NULL);
     for (int i = 0; i < KINDS; i++)
         p->limits.kind_height[i] = INT_MAX;
+    pthread_mutex_lock(&p->lock);
     p->limits.max_height = p->max_height;
     p->limits.screen_height = p->screen_height;
+    pthread_mutex_unlock(&p->lock);
     p->allow_hardware = true;
     streams_expand(&p->streams, p->http, &p->cancel);
     if (!atomic_load(&p->closing))

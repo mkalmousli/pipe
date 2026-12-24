@@ -24,6 +24,10 @@
   Cloudflare Stream.
 - **No account.** Subscriptions, history and saved videos stay in a file on your device.
 - **Search suggestions** come from YouTube while you type; one switch in the settings turns that off.
+- **Audio only.** One tap on the headphones and only the sound is loaded, for music and for the car. Search then looks
+  for songs, and what follows is more of the same music.
+- **A queue you can shape.** Drag, remove, shuffle, repeat, save as a list; on Android all of it is in the media notification.
+- **A TV view with everything beside the video.** Comments, chapters and what comes next, while it plays.
 - **Skips sponsors.** Parts that viewers marked in [SponsorBlock](https://sponsor.ajay.app) (data: CC BY-NC-SA 4.0) are jumped
   over, as many kinds as you choose. pipe sends the first four letters of a hash, not which video you watch.
 - **Likes and dislikes.** The dislikes come from [Return YouTube Dislike](https://returnyoutubedislike.com), which is told the id

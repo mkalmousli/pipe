@@ -98,7 +98,8 @@ static bool open_stream(AndroidAudio *d)
     return d->target > 0;
 }
 
-static bool render(AndroidAudio *d, AudioOut *a, u64 now)
+// `mute`: silence only, nothing is asked for.
+static bool render(AndroidAudio *d, AudioOut *a, u64 now, bool mute)
 {
     AAudioStream *s = d->stream;
     i64 written = d->AAudioStream_getFramesWritten(s);
@@ -127,7 +128,10 @@ static bool render(AndroidAudio *d, AudioOut *a, u64 now)
         int chunk = MIN(BLOCK, MAX(1, MIN(d->rate / 100, d->target / 2)));
         if (available < chunk)
             return true;
-        audio_supply(a, d->samples, chunk, d->rate);
+        if (mute)
+            memset(d->samples, 0, sizeof d->samples);
+        else
+            audio_supply(a, d->samples, chunk, d->rate);
         d->count = chunk;
         d->offset = 0;
     }
@@ -154,8 +158,10 @@ static bool tick(AndroidAudio *d, AudioOut *a, u64 now)
     if (d->AAudioStream_waitForStateChange(d->stream, state, &next, 0) == AAUDIO_OK)
         state = next;
     switch (state) {
-    case AAUDIO_STREAM_STATE_STARTING:   // most devices start only once they were given sound
-        return now < d->deadline && ((control & 1) || d->flush || render(d, a, now));
+    case AAUDIO_STREAM_STATE_STARTING:
+        // Many devices start only when their buffer is full, and can pause only after that. So it is filled even
+        // when the sound is not wanted any more; waiting here instead would last until the deadline.
+        return now < d->deadline && render(d, a, now, (control & 1) || d->flush);
     case AAUDIO_STREAM_STATE_PAUSING:
     case AAUDIO_STREAM_STATE_FLUSHING:
         return now < d->deadline;
@@ -165,7 +171,7 @@ static bool tick(AndroidAudio *d, AudioOut *a, u64 now)
             d->deadline = now + 250000000;
             return d->AAudioStream_requestPause(d->stream) == AAUDIO_OK;
         }
-        return render(d, a, now);
+        return render(d, a, now, false);
     case AAUDIO_STREAM_STATE_PAUSED:
         if (d->flush) {
             d->flush = false;

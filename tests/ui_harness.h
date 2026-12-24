@@ -25,7 +25,7 @@ const PipeCore *pipe_core_entry(uint32_t abi);
 typedef struct Peek { PipeHost *host; Ui *ui; } Peek;   // how struct Core begins
 static Ui *ui_of(void *core) { return ((Peek *)core)->ui; }
 
-static int fullscreen, quits;
+static int fullscreen, quits, awake;
 static char clipboard[512];
 static void h_wake(PipeHost *h) { (void)h; }
 static void h_log(PipeHost *h, int level, const char *line) { (void)h; if (level > 1) fprintf(stderr, "%s\n", line); }
@@ -39,16 +39,30 @@ static void h_text(PipeHost *h, int on, float x, float y, float w, float z) { (v
 static void h_copy(PipeHost *h, const char *t) { (void)h; scopy(clipboard, sizeof clipboard, t); }
 static const char *h_paste(PipeHost *h) { (void)h; return clipboard; }
 static void h_url(PipeHost *h, const char *u) { (void)h; (void)u; }
-static void h_awake(PipeHost *h, int on) { (void)h; (void)on; }
+static void h_awake(PipeHost *h, int on) { (void)h; awake = on; }
 static int ticks;
 __attribute__((unused)) static void h_haptic(PipeHost *h, int kind) { (void)h; (void)kind; ticks++; }
 static void h_quit(PipeHost *h) { (void)h; quits++; }
+
+static struct { int calls, open; u32 flags; char title[200]; i64 position_us; } told;   // what the system's controls show
+
+static void h_now(PipeHost *h, const PipeNow *n)
+{
+    (void)h;
+    told.calls++;
+    told.open = n != NULL;
+    if (!n) return;
+    assert(n->size == sizeof *n && n->title && n->artist && n->picture);
+    told.flags = n->flags;
+    told.position_us = n->position_us;
+    scopy(told.title, sizeof told.title, n->title);
+}
 
 static const PipeCore *core;
 static PipeHost host = {.size = sizeof host, .abi = PIPE_ABI, .platform = "test", .runtime_dir = "", .exec_dir = "", .gles = 1,
     .wake = h_wake, .log = h_log, .offer_core = h_offer, .swap_state = h_swap, .gl_proc = h_proc, .set_title = h_title,
     .set_fullscreen = h_full, .is_fullscreen = h_is_full, .text_input = h_text, .set_clipboard = h_copy, .get_clipboard = h_paste,
-    .open_url = h_url, .keep_awake = h_awake, .quit = h_quit, .haptic = h_haptic};
+    .open_url = h_url, .keep_awake = h_awake, .quit = h_quit, .haptic = h_haptic, .now_playing = h_now};
 static u32 form;
 static float ui_scale = 1;
 static u64 now;   // the tests' own clock, always ahead in steps of a frame

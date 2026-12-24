@@ -107,18 +107,21 @@ static void header(Ui *ui)
         gfx_rect(ui->g, (Rect){rail_w(ui), h - 1, ui->W, 1}, 0, ui->t->line);
     hit(ui, ID("header"), (Rect){0, 0, ui->W, h}, HIT_BLOCK);
     ui->group = GROUP_HEADER;
-    bool back = ui->n_pages > 1 && (ui->wide || top->kind == PG_LIST || top->kind == PG_SEARCH || (top->kind == PG_SETTINGS && top->tab));
+    bool back = ui->n_pages > 1 && (ui->wide || top->kind == PG_LIST || top->kind == PG_SEARCH || top->kind == PG_QUEUE || (top->kind == PG_SETTINGS && top->tab));
     if (back && icon_button(ui, ID("back"), x + UX(22), cy, 44, IC_BACK, ui->t->text, HIT_QUIET))
         nav_back(ui, false);
     if (ui->wide) {
         float w = fminf(UX(560), right - x - UX(120)), mid = (x + right) / 2;
         search_box(ui, (Rect){mid - w / 2, cy - UX(22), w, UX(44)});
+        sound_button(ui, ID("sound-top"), right, cy, ui->t->text);
     } else if (top->kind == PG_SEARCH) {
         float from = back ? x + UX(48) : ui->pad;
-        search_box(ui, (Rect){from, cy - UX(22), right - from, UX(44)});
+        search_box(ui, (Rect){from, cy - UX(22), right - from - UX(44), UX(44)});
+        sound_button(ui, ID("sound-top"), right + UX(10), cy, ui->t->text);
     } else {
         float from = back ? x + UX(52) : ui->pad;
         Str title = top->kind == PG_LIBRARY    ? T(T_LIBRARY)
+                    : top->kind == PG_QUEUE    ? T(T_QUEUE)
                     : top->kind == PG_SETTINGS ? settings_title(ui, top)
                     : top->about               ? top->about->v.title
                                                : T(T_APP);
@@ -127,7 +130,9 @@ static void header(Ui *ui)
             from += UX(36);
         }
         float th = text_h(ui, FONT_BOLD, TS_TITLE);
-        draw_line(ui, FONT_BOLD, TS_TITLE, from, cy - th / 2, right - from - UX(48), ui->t->text, title);
+        draw_line(ui, FONT_BOLD, TS_TITLE, from, cy - th / 2, right - from - UX(top->kind == PG_HOME ? 96 : 52), ui->t->text, title);
+        if (top->kind != PG_SETTINGS)
+            sound_button(ui, ID("sound-top"), right + UX(10) - (top->kind == PG_HOME ? UX(48) : 0), cy, ui->t->text);
         if (top->kind == PG_HOME && icon_button(ui, ID("search"), right - UX(12), cy, 44, IC_SEARCH, ui->t->text, 0))
             nav_tab(ui, PG_SEARCH);
     }

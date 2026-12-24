@@ -21,7 +21,7 @@ static Rect at_rest(const Ui *ui, const Hit *h)
 static bool move_focus(Ui *ui, Dir dir)
 {
     // The controls lie over the picture and do not scroll: below a card is never one of them, and above the first is.
-    bool over_page = ui->tv && watch_shown(ui) && focus_group(ui) >= GROUP_PAGE && ui->top_layer == 0;
+    bool over_page = ui->tv && !ui->w.panel && watch_shown(ui) && focus_group(ui) >= GROUP_PAGE && ui->top_layer == 0;
     FocusItem items[MAX_HITS];
     int n = 0;
     bool known = false;
@@ -137,7 +137,13 @@ static bool media_key(Ui *ui, int key)
     case PIPE_KEY_PAUSE:
     case PIPE_KEY_STOP: watch_pause(ui, true); return true;
     case PIPE_KEY_NEXT: watch_play_next(ui); return true;
-    case PIPE_KEY_PREV: watch_seek(ui, 0); return true;
+    case PIPE_KEY_PREV: watch_prev(ui); return true;
+    case PIPE_KEY_SHUFFLE: queue_shuffle(ui); return true;
+    case PIPE_KEY_CLOSE:
+        watch_close(ui);
+        if (page_watch(ui))
+            nav_tab(ui, nav_root(ui));
+        return true;
     case PIPE_KEY_REWIND: watch_jump(ui, -10); return true;
     case PIPE_KEY_FORWARD: watch_jump(ui, 10); return true;
     default: return false;
@@ -255,6 +261,8 @@ static void escape(Ui *ui, int key)
     Watch *w = &ui->w;
     if (ui->menu.kind)
         ui->menu_close = true;
+    else if (ui->tv && watch_shown(ui) && w->panel)
+        tv_panel(ui, w->panel);
     else if (w->immersive && !ui->tv)
         watch_immersive(ui, false);
     else if (ui->tv && watch_shown(ui) && page_top(ui)->scroll.target > 1)

@@ -49,5 +49,6 @@ void java_attach(void);
 void java_detach(void);
 void java_flag(const char *method, bool on);    // static void method(boolean)
 void java_text(const char *method, const char *utf8);   // static void method(String)
+void java_now(const PipeNow *now);               // static void now(...)
 char *java_clipboard(void);                     // free() it; never NULL
 #endif

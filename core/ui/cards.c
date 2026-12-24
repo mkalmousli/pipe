@@ -24,7 +24,7 @@ static void badge(Ui *ui, float right, float bottom, Str s, bool strong)
     draw_text_mid(ui, FONT_BOLD, TS_TINY, r, strong ? ui->t->on_accent : 0xffffffff, s);
 }
 
-static void picture(Ui *ui, Rect r, const Item *it, float radius)
+void card_picture(Ui *ui, Rect r, const Item *it, float radius)
 {
     const XVideo *v = &it->v;
     draw_picture(ui, r, radius, v->thumb, ui->t->skeleton);
@@ -70,7 +70,7 @@ static void card(Ui *ui, u64 id, float x, float y, float w, const Item *it, int 
             set_alpha(ui, in);
         }
         float held = touch_ui(ui) ? 0.03f * up : 0;
-        picture(ui, inset(pic, pic.w * held, pic.h * held), it, UX(RADIUS_CARD));
+        card_picture(ui, inset(pic, pic.w * held, pic.h * held), it, UX(RADIUS_CARD));
         float ty = pic.y + pic.h + UX(12), line = text_h(ui, FONT_REGULAR, TS_SMALL);
         ty += draw_box(ui, FONT_BOLD, TS_BODY, (Rect){x, ty, w, UX(60)}, t->text, v->title.n ? v->title : v->url, 2, true);
         ty += UX(6);
@@ -156,7 +156,7 @@ float card_list(Ui *ui, u64 id, Rect r, const Item *it, int place, bool draw)
         float up = anim(ui, id, st & (HOT | HELD | FOCUSED) ? 1 : 0, 140), x = r.x + pw + UX(12), w = r.w - pw - UX(16);
         if (up > 0)
             gfx_rect(ui->g, inset(r, -UX(4), -UX(4)), UX(RADIUS_CARD), with_alpha(ui->t->raised, up * 0.7f));
-        picture(ui, (Rect){r.x, r.y, pw, ph}, it, UX(10));
+        card_picture(ui, (Rect){r.x, r.y, pw, ph}, it, UX(10));
         float y = r.y + UX(1);
         y += draw_box(ui, FONT_BOLD, TS_LABEL, (Rect){x, y, w, ph}, ui->t->text, it->v.title, 2, true) + UX(4);
         draw_line(ui, FONT_REGULAR, TS_TINY, x, y, w, ui->t->text2, it->v.channel);

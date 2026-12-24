@@ -10,7 +10,7 @@ bool controls_up(const Ui *ui)
 {
     const Page *p = page_top(ui);
     const Watch *w = &ui->w;
-    return ui->now < w->controls_until || w->paused || (w->scrubbing && ui->mo.grip != GRIP_SEEK) || (ui->tv && (p->scroll.pos > 1 || p->scroll.target > 1)) ||
+    return ui->now < w->controls_until || w->paused || (ui->tv && w->panel) || (touch_ui(ui) && ui->store.set.sound_only) || (w->scrubbing && ui->mo.grip != GRIP_SEEK) || (ui->tv && (p->scroll.pos > 1 || p->scroll.target > 1)) ||
            w->error || w->next_at || w->ps.status == PIPE_PLAYER_ENDED;
 }
 
@@ -18,7 +18,8 @@ void player_picture(Ui *ui, Rect r, float radius)
 {
     Watch *w = &ui->w;
     PipeTexture t = {.size = sizeof t};
-    if (w->player.ops && w->player.ops->texture(w->player.self, ui->now, &t)) {
+    bool silent = ui->store.set.sound_only;   // no picture is wanted
+    if (!silent && w->player.ops && w->player.ops->texture(w->player.self, ui->now, &t)) {
         float aspect = t.display_aspect > 0 ? t.display_aspect : 16.f / 9, tall = roundf(r.w / aspect);
         float fill = anim(ui, ID("fill"), w->fill && ui->immersive ? 1 : 0, 220);
         float fit = fminf(1, r.h / fmaxf(tall, 1)), over = fmaxf(r.w / fmaxf(r.h * aspect, 1), r.h / fmaxf(tall, 1));
@@ -35,7 +36,9 @@ void player_picture(Ui *ui, Rect r, float radius)
         gfx_rect(ui->g, r, radius, 0x00000060);
     }
     // Looks for a new picture four times as often as the video has one, not at every refresh of a 120 Hz screen.
-    if (watch_playing(ui))
+    if (watch_playing(ui) && silent)
+        ui_need(ui, UINT64_C(250000000));
+    else if (watch_playing(ui))
         ui_need(ui, w->ps.fps > 0 ? UINT64_C(250000000) / (u64)w->ps.fps : 0);
     bool waiting = !w->error && (!w->player.ops || w->ps.status == PIPE_PLAYER_OPENING || w->ps.status == PIPE_PLAYER_BUFFERING);
     float v = anim(ui, ID("waiting"), waiting ? 1 : 0, 500);
@@ -193,6 +196,8 @@ static void surface(Ui *ui, Rect r)
     } else if (w->next_at) {
         next_card(ui, r);
     } else if (v > 0 || controls_up(ui)) {   // registered from the first frame on, or the focus would go elsewhere
+        bool away = ui->tv && w->panel && focus_group(ui) >= GROUP_PAGE;   // reading: only the picture
+        v *= 1 - anim(ui, ID("controls-away"), away ? 1 : 0, 160);
         controls_draw(ui, r, v * CLAMP(1 - page_top(ui)->scroll.pos / UX(80), ui->tv ? 0.f : 1.f, 1.f));
     }
     clip_pop(ui);
@@ -247,13 +252,16 @@ Rect mini_bar(const Ui *ui)
 static void mini_text(Ui *ui, Rect all, Rect to, u32 st)
 {
     Watch *w = &ui->w;
+    bool more = !ui->wide && ui->store.queue.n && page_top(ui)->kind != PG_QUEUE;   // room for one more button
     float size = 40, cy = ui->wide ? to.y + to.h + UX(26) : to.y + to.h / 2, x1 = all.x + all.w - UX(26);
-    float tx = ui->wide ? to.x + UX(16) : to.x + to.w + UX(12), tw = x1 - UX(68) - tx;
+    float tx = ui->wide ? to.x + UX(16) : to.x + to.w + UX(12), tw = x1 - UX(more ? 108 : 68) - tx;
     float th = text_h(ui, FONT_BOLD, TS_SMALL), sh = text_h(ui, FONT_REGULAR, TS_TINY);
     draw_line(ui, FONT_BOLD, TS_SMALL, tx, cy - (th + sh) / 2, tw, ui->t->text, w->video->v.title);
     draw_line(ui, FONT_REGULAR, TS_TINY, tx, cy - (th + sh) / 2 + th, tw, ui->t->text2, w->video->v.channel);
     if (icon_button(ui, ID("mini-play"), x1 - UX(42), cy, size, w->paused ? IC_PLAY : IC_PAUSE, ui->t->text, 0))
         watch_pause(ui, !w->paused);
+    if (more && icon_button(ui, ID("mini-queue"), x1 - UX(84), cy, size, IC_QUEUE, ui->t->text, 0))
+        nav_push(ui, page_new(PG_QUEUE, ""));
     if (icon_button(ui, ID("mini-close"), x1, cy, size, IC_CLOSE, ui->t->text2, 0)) {
         watch_close(ui);
         if (page_watch(ui))

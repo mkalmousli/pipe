@@ -36,6 +36,7 @@ static void queue_test(Jobs *q, const Target *t, const char *program, const char
 // The libraries a test needs follow from what it includes, the shared part of the UI tests too.
 static char *test_text(const char *src) {
     char *text = slurp(src, NULL);
+    if (strstr(text, "\"touch_harness.h\"")) text = fmt("%s%s", text, slurp("tests/touch_harness.h", NULL));
     return strstr(text, "\"ui_harness.h\"") ? fmt("%s%s", text, slurp("tests/ui_harness.h", NULL)) : text;
 }
 

@@ -27,7 +27,7 @@ int tab_beside(const Ui *ui, int step)
 static bool pushed(const Ui *ui)   // something that a push to the right puts away
 {
     PageKind k = page_top(ui)->kind;
-    return ui->n_pages > 1 && (k == PG_LIST || k == PG_SEARCH);
+    return ui->n_pages > 1 && (k == PG_LIST || k == PG_SEARCH || k == PG_QUEUE || (k == PG_SETTINGS && page_top(ui)->tab));
 }
 
 static bool scrolls_on(const Ui *ui, float dx)   // a row under the finger still has something on that side

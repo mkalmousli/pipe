@@ -9,7 +9,9 @@
 typedef enum { X_SEARCH, X_LIST, X_RESOLVE, X_COMMENTS,
                X_RELATED,      // asked with "address TAB title"
                X_SUGGEST,      // asked with "language TAB text"
-               X_EXTRA         // asked with "what TAB address", s: parts to skip, d: votes
+               X_EXTRA,        // asked with "what TAB address", s: parts to skip, d: votes
+               X_SONGS,        // a search for music
+               X_RADIO         // music that goes on from a song, asked with "address TAB title"
 } XKind;
 typedef enum { XE_NONE, XE_OFFLINE, XE_UNAVAILABLE, XE_LOGIN, XE_BROKEN, XE_CANCELLED } XError;
 typedef struct XVideo {

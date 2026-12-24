@@ -16,11 +16,14 @@ import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 
 /**
  * Runs while a video plays: keeps Android from ending the process, shows the controls on the lock screen and
@@ -31,6 +34,23 @@ public final class Play extends Service {
     private static final long PAUSED_MS = 10 * 60 * 1000;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static Play me;
+
+    /** What the core said about the open video, PipeNow in abi/pipe_abi.h. */
+    static final class Now {
+        final String title, artist, picture;
+        final long at, length, since = SystemClock.elapsedRealtime();
+        final float rate;
+        final int flags;
+        Now(String title, String artist, String picture, long at, long length, float rate, int flags) {
+            this.title = title; this.artist = artist; this.picture = picture;
+            this.at = at; this.length = length; this.rate = rate; this.flags = flags;
+        }
+        boolean is(int flag) { return (flags & flag) != 0; }
+    }
+    private static final int PLAYING = 1, WAITING = 2, LIVE = 4, NEXT = 8, SHUFFLE = 16;
+    static volatile Now now;                  // null: nothing is open
+    private Bitmap art;
+    private volatile String artOf = "";                // the picture that is shown or being read
 
     private MediaSession session;
     private AudioManager audio;
@@ -74,6 +94,8 @@ public final class Play extends Service {
             @Override public void onSkipToPrevious() { Main.nTap(Main.KEY_PREV); }
             @Override public void onFastForward() { Main.nTap(Main.KEY_FORWARD); }
             @Override public void onRewind() { Main.nTap(Main.KEY_REWIND); }
+            @Override public void onSeekTo(long ms) { Main.nSeek(ms / 1000f); }
+            @Override public void onCustomAction(String name, android.os.Bundle b) { Main.nTap(Integer.parseInt(name)); }
         }, UI);
         session.setActive(true);
     }
@@ -130,9 +152,8 @@ public final class Play extends Service {
         } else if (!Main.playing) {
             silent();
             if (!interrupted) audio.abandonAudioFocusRequest(focus);
-            // In front of the user the app itself is the control. In the background the lock screen's
-            // button must still work for a while, and a stopped service could not be started again from there.
-            if (Main.me == null || Main.visible && !interrupted) { stopSelf(); return; }
+            // The controls stay for a while: a stopped service could not be started again from the background.
+            if (Main.me == null || now == null) { stopSelf(); return; }
             UI.postDelayed(end, PAUSED_MS);
         }
         show();
@@ -144,28 +165,65 @@ public final class Play extends Service {
             PendingIntent.getService(this, key, i, PendingIntent.FLAG_IMMUTABLE)).build();
     }
 
+    private int icon(String name) { return getResources().getIdentifier(name, "drawable", getPackageName()); }
+
+    /** The core writes the picture into its cache about now, so look a few times. */
+    private void readArt(String path) {
+        if (path.equals(artOf)) return;
+        artOf = path;
+        art = null;
+        if (path.isEmpty()) return;
+        new Thread(() -> {
+            Bitmap b = null;
+            for (int i = 0; i < 12 && b == null && path.equals(artOf); i++) {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(path, o);
+                o.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(1, o.outWidth / 640)));
+                o.inJustDecodeBounds = false;
+                if (o.outWidth > 0) b = BitmapFactory.decodeFile(path, o);
+                if (b == null) SystemClock.sleep(800);
+            }
+            Bitmap done = b;
+            UI.post(() -> { if (me == this && done != null && path.equals(artOf)) { art = done; show(); } });
+        }, "pipe-art").start();
+    }
+
     private void show() {
-        String title = Main.title.isEmpty() ? "Pipe" : Main.title;
-        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).build());
-        // The host does not know where the video is. "Unknown" shows no time bar, which beats a wrong one.
-        session.setPlaybackState(new PlaybackState.Builder()
+        Now n = now != null ? now : new Now("Pipe", "", "", 0, 0, 1, 0);
+        readArt(n.picture);
+        boolean on = n.is(PLAYING), knows = n.length > 0 && !n.is(LIVE);
+        MediaMetadata.Builder data = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, n.title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, n.artist);
+        if (knows) data.putLong(MediaMetadata.METADATA_KEY_DURATION, n.length);
+        if (art != null) data.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+        session.setMetadata(data.build());
+        PlaybackState.Builder state = new PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
-                | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_REWIND)
-            .setState(Main.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1).build());
+                | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_PREVIOUS | (n.is(NEXT) ? PlaybackState.ACTION_SKIP_TO_NEXT : 0)
+                | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_REWIND | (knows ? PlaybackState.ACTION_SEEK_TO : 0))
+            .setState(!on ? PlaybackState.STATE_PAUSED : n.is(WAITING) ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_PLAYING,
+                n.is(LIVE) ? PlaybackState.PLAYBACK_POSITION_UNKNOWN : n.at, on && !n.is(WAITING) ? n.rate : 0, n.since);
+        if (n.is(SHUFFLE)) state.addCustomAction(Integer.toString(Main.KEY_SHUFFLE), "Shuffle", icon("ic_shuffle"));
+        state.addCustomAction(Integer.toString(Main.KEY_CLOSE), "Close", icon("ic_close"));
+        session.setPlaybackState(state.build());
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Main.class), PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this, CHANNEL)
-            .setSmallIcon(getResources().getIdentifier("ic_stat", "drawable", getPackageName()))
-            .setContentTitle(title).setContentIntent(open).setShowWhen(false).setOngoing(Main.playing)
+        PendingIntent close = PendingIntent.getService(this, Main.KEY_CLOSE,
+            new Intent(this, Play.class).setAction(Integer.toString(Main.KEY_CLOSE)), PendingIntent.FLAG_IMMUTABLE);
+        session.setSessionActivity(open);
+        Notification.Builder b = new Notification.Builder(this, CHANNEL)
+            .setSmallIcon(icon("ic_stat")).setLargeIcon(art).setContentTitle(n.title).setContentText(n.artist)
+            .setContentIntent(open).setDeleteIntent(close).setShowWhen(false).setOngoing(on)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(action(android.R.drawable.ic_media_previous, "Previous", Main.KEY_PREV))
-            .addAction(Main.playing ? action(android.R.drawable.ic_media_pause, "Pause", Main.KEY_PAUSE)
+            .addAction(on ? action(android.R.drawable.ic_media_pause, "Pause", Main.KEY_PAUSE)
                 : action(android.R.drawable.ic_media_play, "Play", Main.KEY_PLAY))
-            .addAction(action(android.R.drawable.ic_media_next, "Next", Main.KEY_NEXT))
+            .addAction(action(android.R.drawable.ic_media_next, "Next", Main.KEY_NEXT));
+        if (n.is(SHUFFLE)) b.addAction(action(icon("ic_shuffle"), "Shuffle", Main.KEY_SHUFFLE));
+        Notification all = b.addAction(action(icon("ic_close"), "Close", Main.KEY_CLOSE))
             .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
             .build();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        else startForeground(1, n);
+        if (Build.VERSION.SDK_INT >= 29) startForeground(1, all, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        else startForeground(1, all);
     }
 }

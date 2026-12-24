@@ -49,6 +49,7 @@ void gfx_images_start(Gfx *g, Http *http);
 bool gfx_image(Gfx *g, Rect r, float radius, Str url, bool cover, Color back);
 bool gfx_fonts_ready(Gfx *g, Str text, size_t *at);   // for prepare(): finds fonts for all of text; *at is its progress, first 0
 bool gfx_images_ready(Gfx *g, const Str *urls, int n);              // for prepare(): starts loading them too
+char *gfx_image_path(const Gfx *g, Str url, Arena *a);                 // where the file is kept once it was loaded, NULL: nowhere
 void gfx_images_shutdown(Gfx *g);
 bool gfx_images_stopped(const Gfx *g);
 bool gfx_animating(const Gfx *g);                 // a picture is fading in or an upload is waiting

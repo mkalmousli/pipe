@@ -107,6 +107,15 @@ static void results(Ui *ui, Page *p, float x, float *y, float w)
 {
     Rect v = ui->view;
     bool reached = false;
+    float cx = x;
+    int group = ui->group;
+    ui->group = GROUP_PAGE + 3;
+    if (chip(ui, ID("find-videos"), &cx, *y, T(T_VIDEOS), !p->tab, true) && p->tab)
+        search_kind(ui, p, false);
+    if (chip(ui, ID("find-songs"), &cx, *y, T(T_SONGS), p->tab, true) && !p->tab)
+        search_kind(ui, p, true);
+    ui->group = group;
+    *y += UX(56);
     if (!p->asked)
         page_ask(ui, p);
     if (ui->to_results && p->asked && !p->ticket) {

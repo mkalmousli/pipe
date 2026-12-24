@@ -17,6 +17,7 @@
 
 enum { IMAGES = 9 };                 // four queued, one before a seek target, one in hand, two on the screen, one arriving
 static const i64 SHIFT_US = 1000000000;     // times before zero happen, the codec knows none
+enum { LOST_MAX = 4 };               // so many in a row, and this reader will never work
 static const u64 LOST_NS = 500000000, DRAIN_NS = 1000000000, STUCK_NS = 3000000000;
 
 // Owns the buffers. Outlives the decoder while pictures of it are queued or on the screen.
@@ -38,6 +39,7 @@ typedef struct Droid {
     bool started, answered;          // answered: something came out since the start
     bool waiting;                    // for the picture with time `coming`, on its way through the reader
     i64 coming;
+    int lost;                        // pictures in a row that never came out of the reader
     u64 since, stuck;                // since: waiting; stuck: since when the codec takes and gives nothing, 0: it works
     bool drain, end_sent, ended, broken;     // drain: no more packets, give out the rest
     int width, height, space, trc;
@@ -200,6 +202,7 @@ static bool take(Droid *d, VFrame *out)
     if (!image)
         return false;
     d->waiting = false;
+    d->lost = 0;
     AImageCropRect crop = {0};
     AHardwareBuffer *buffer = NULL;
     AHardwareBuffer_Desc size = {0};
@@ -236,6 +239,8 @@ static int step(Droid *d, VFrame *out)
         if (now_ns() - d->since > LOST_NS) {
             LOGD("media: a picture got lost in the reader");
             d->waiting = false;
+            if (++d->lost >= LOST_MAX)
+                return broken(d, "no picture arrives", d->lost);
             return 1;
         }
         return AVERROR(EAGAIN);

@@ -26,6 +26,8 @@ or `{"event":"broken","message":"..."}`, after which it exits with code 3. Reque
 | `{"id":4,"op":"resolve","url":"...","stage":"full"}` | the same |
 | `{"id":5,"op":"comments","url":"...","offset":0,"count":20}` | `{"id":5,"ok":true,"comments":[COMMENT],"more":false}` |
 | `{"id":8,"op":"related","url":"...","title":"...","offset":0,"count":24}` | like search: what the site shows beside this video, else a search for the title |
+| `{"id":7,"op":"songs","q":"lofi","offset":0,"count":24}` | like `search`, but songs with their artists |
+| `{"id":7,"op":"radio","url":"…","title":"…","offset":0,"count":24}` | like `related`: music that goes on from this song |
 | `{"id":9,"op":"suggest","q":"lofi h","lang":"en"}` | `{"id":9,"ok":true,"words":["lofi hip hop"]}`; never waits for other requests, empty if anything goes wrong |
 | `{"id":10,"op":"extra","url":"...","what":"sd"}` | `{"id":10,"ok":true,"skips":[{"from":MS,"to":MS,"level":1}],"likes":-1,"dislikes":-1}`; s: SponsorBlock, d: Return YouTube Dislike. Level 1 sponsors, 2 own ads, 3 intros and the like |
 | `{"id":6,"op":"probe"}` | `{"id":6,"ok":true}` if a real video resolves fully, bytes at 90 % of an audio file can be read AND the search finds something |

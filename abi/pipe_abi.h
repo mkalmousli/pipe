@@ -28,12 +28,14 @@ enum { PIPE_EV_NONE, PIPE_EV_KEY_DOWN, PIPE_EV_KEY_UP, PIPE_EV_TEXT, PIPE_EV_POI
        PIPE_EV_POINTER_UP, PIPE_EV_POINTER_CANCEL, PIPE_EV_WHEEL, PIPE_EV_FOCUS, PIPE_EV_BLUR, PIPE_EV_OPEN_URL,
        PIPE_EV_SUSPEND, PIPE_EV_RESUME,
        PIPE_EV_BACK_MOVE,      // the system's back gesture is under way, x: how far, 0 to 1. Then KEY_BACK, or
-       PIPE_EV_BACK_CANCEL };  // it was let go
+       PIPE_EV_BACK_CANCEL,    // it was let go
+       PIPE_EV_SEEK };         // the system's controls: go to x seconds of the video
 // Printable keys use their lower-case ASCII code. A TV remote maps onto the same keys.
 enum { PIPE_KEY_ENTER = 13, PIPE_KEY_ESCAPE = 27, PIPE_KEY_SPACE = 32, PIPE_KEY_BACKSPACE = 8, PIPE_KEY_TAB = 9,
        PIPE_KEY_DELETE = 127, PIPE_KEY_UP = 256, PIPE_KEY_DOWN, PIPE_KEY_LEFT, PIPE_KEY_RIGHT, PIPE_KEY_HOME, PIPE_KEY_END,
        PIPE_KEY_PAGE_UP, PIPE_KEY_PAGE_DOWN, PIPE_KEY_BACK, PIPE_KEY_MENU, PIPE_KEY_PLAY_PAUSE, PIPE_KEY_PLAY, PIPE_KEY_PAUSE,
-       PIPE_KEY_STOP, PIPE_KEY_NEXT, PIPE_KEY_PREV, PIPE_KEY_REWIND, PIPE_KEY_FORWARD, PIPE_KEY_SEARCH, PIPE_KEY_F11 };
+       PIPE_KEY_STOP, PIPE_KEY_NEXT, PIPE_KEY_PREV, PIPE_KEY_REWIND, PIPE_KEY_FORWARD, PIPE_KEY_SEARCH, PIPE_KEY_F11,
+       PIPE_KEY_SHUFFLE, PIPE_KEY_CLOSE };  // CLOSE ends the video
 enum { PIPE_MOD_SHIFT = 1, PIPE_MOD_CTRL = 2, PIPE_MOD_ALT = 4, PIPE_MOD_META = 8, PIPE_MOD_REPEAT = 16 };
 typedef struct PipeEvent {
     uint32_t type;
@@ -52,6 +54,15 @@ enum { PIPE_FORM_DESKTOP, PIPE_FORM_TOUCH, PIPE_FORM_TV };
 enum { PIPE_SWAP_NONE, PIPE_SWAP_LOADING, PIPE_SWAP_PREPARING, PIPE_SWAP_DONE, PIPE_SWAP_REJECTED };
 enum { PIPE_HAPTIC_TICK, PIPE_HAPTIC_FIRM };   // something snapped into place; something was picked up
 typedef struct PipeHost PipeHost;
+// What plays, for the controls of the system: a notification, the lock screen, headphones.
+enum { PIPE_NOW_PLAYING = 1, PIPE_NOW_WAITING = 2, PIPE_NOW_LIVE = 4, PIPE_NOW_NEXT = 8, PIPE_NOW_SHUFFLE = 16 };
+typedef struct PipeNow {
+    uint32_t size, flags;     // PIPE_NOW_*; NEXT: there is something after it, SHUFFLE: a queue that can be mixed
+    const char *title, *artist;
+    const char *picture;      // path of a JPEG, PNG or WebP file, which may appear a little later; "" none
+    int64_t position_us, duration_us;  // position: at this moment, goes on with `rate` while PLAYING without WAITING
+    float rate;
+} PipeNow;
 struct PipeHost {
     uint32_t size, abi;
     void *self;
@@ -82,6 +93,8 @@ struct PipeHost {
     // Appended; look at `size` before reading.
     const char *language;     // what the system speaks, "de-DE" or "de_DE.UTF-8"; NULL or "" unknown
     void (*haptic)(PipeHost *, int kind);     // main thread, NULL if the device cannot: PIPE_HAPTIC_*
+    // Main thread, may be NULL. Called when something changed that time alone does not explain. NULL: nothing is open.
+    void (*now_playing)(PipeHost *, const PipeNow *);
 };
 
 // ---- player (stable: driven across a core swap) ----
@@ -127,7 +140,7 @@ typedef struct PipePlayerOps {
     void (*seek)(void *self, int64_t us);
     void (*volume)(void *self, float v);
     void (*rate)(void *self, float r);
-    void (*max_height)(void *self, int32_t h);        // 0: automatic
+    void (*max_height)(void *self, int32_t h);        // 0: automatic, -1: only the sound
     void (*refresh)(void *self, const PipeStream *s, int32_t n);  // same video, fresh links; copies everything
     int (*texture)(void *self, uint64_t now_ns, PipeTexture *out);  // GL thread; 1 if there is a picture
     void (*close)(void *self);  // GL thread. Returns at once; threads wind down in the background.

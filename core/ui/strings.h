@@ -112,6 +112,20 @@
     X(T_STAGE_BUFFER, "Loading") \
     X(T_ABOUT_SECONDS, "about {} s") \
     X(T_SOURCES, "Looking for videos  {}") \
+    X(T_REPEAT_OFF, "Repeat off") \
+    X(T_REPEAT_ALL, "Repeat all") \
+    X(T_REPEAT_ONE, "Repeat this video") \
+    X(T_SHUFFLED, "Queue shuffled") \
+    X(T_PLAYED, "Played") \
+    X(T_NOW_PLAYING, "Now playing") \
+    X(T_EMPTY_QUEUE, "Nothing is waiting") \
+    X(T_EMPTY_QUEUE_TEXT, "Hold a video and choose “Add to queue”.") \
+    X(T_SOUND_ONLY, "Audio only") \
+    X(T_SOUND_ONLY_TEXT, "For music: loads no picture, saves data and battery. Tap the headphones to switch.") \
+    X(T_SOUND_ON, "Audio only: on") \
+    X(T_SOUND_OFF, "Audio only: off") \
+    X(T_SONGS, "Songs") \
+    X(T_VIDEOS, "Videos") \
     X(T_NOW, "just now") \
     X(T_VOLUME, "Volume") \
     X(T_MINUTES_AGO, "{} minute ago|{} minutes ago") X(T_HOURS_AGO, "{} hour ago|{} hours ago") \

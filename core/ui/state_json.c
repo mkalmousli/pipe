@@ -60,7 +60,7 @@ static void scroll_parse(Scroll *s, const J *o)
 
 static void page_json(Buf *b, const Page *p)
 {
-    static const char *const kinds[PG_KINDS] = {"home", "search", "list", "library", "settings", "watch"};
+    static const char *const kinds[PG_KINDS] = {"home", "search", "list", "library", "settings", "watch", "queue"};
     buf_fmt(b, "{\"kind\":\"%s\",\"tab\":%d,\"error\":%d", kinds[p->kind], p->tab, (int)p->error);
     put_str(b, "query", p->query);
     put_str(b, "message", p->message);
@@ -87,7 +87,7 @@ static void page_json(Buf *b, const Page *p)
 static Page *page_parse(Arena *a, const J *o)
 {
     static const struct { Str name; PageKind kind; } kinds[] = {{S("home"), PG_HOME}, {S("search"), PG_SEARCH}, {S("list"), PG_LIST},
-        {S("library"), PG_LIBRARY}, {S("settings"), PG_SETTINGS}, {S("watch"), PG_WATCH}};
+        {S("library"), PG_LIBRARY}, {S("settings"), PG_SETTINGS}, {S("watch"), PG_WATCH}, {S("queue"), PG_QUEUE}};
     for (int i = 0; i < COUNT(kinds); i++) {
         if (!str_eq(json_str(o, "kind"), kinds[i].name))
             continue;
@@ -124,7 +124,7 @@ static void details_json(Buf *b, const Watch *w, i64 pos)
     for (int i = 0; i < w->n_skips; i++)
         buf_fmt(b, "%s[%lld,%lld,%d,%d]", i ? "," : "", (long long)w->skips[i].from_us, (long long)w->skips[i].to_us, w->skips[i].level,
                 w->skips[i].done);
-    buf_fmt(b, "],\"extra\":%s,\"likes\":%lld,\"dislikes\":%lld,\"tracks\":[", w->extra_asked && !w->t_extra ? "true" : "false",
+    buf_fmt(b, "],\"panel\":%d,\"extra\":%s,\"likes\":%lld,\"dislikes\":%lld,\"tracks\":[", w->panel, w->extra_asked && !w->t_extra ? "true" : "false",
             (long long)w->likes, (long long)w->dislikes);
     for (int i = 0; i < w->n_tracks; i++) {
         const Track *t = &w->tracks[i];
@@ -210,6 +210,7 @@ static void details_parse(Ui *ui, Arena *a, const J *o)
         }
         w->skips[w->n_skips++] = (Skip){v[0], v[1], (int)CLAMP(v[2], 1, 3), v[3] != 0};
     }
+    w->panel = (int)CLAMP(json_int(o, "panel", 0), 0, PANEL_KINDS - 1);
     w->extra_asked = json_bool(o, "extra", false);
     w->likes = json_int(o, "likes", -1);
     w->dislikes = json_int(o, "dislikes", -1);

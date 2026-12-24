@@ -5,7 +5,7 @@
 
 enum { KIND_UNKNOWN, KIND_H264, KIND_VP9, KIND_AV1, KIND_HEVC, KIND_OTHER, KINDS };
 typedef struct Limits {
-    int max_height, screen_height;   // 0: automatic, unknown
+    int max_height, screen_height;   // 0: automatic, unknown; max_height -1: only the sound
     int kind_height[KINDS];          // what this machine turned out to manage, INT_MAX at first, 0: nothing
     i64 bitrate;                     // what the network turned out to manage, 0: unknown
 } Limits;

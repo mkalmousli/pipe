@@ -3,7 +3,7 @@
 
 #include <stdlib.h>
 
-enum { SILENT_RATE = 48000, SILENT_FRAMES = 240 };
+enum { SILENT_RATE = 48000, SILENT_FRAMES = 2048 };    // until a device tells its rate; room for 5 ms at any rate
 
 struct AudioOut {
     AudioFill fill;
@@ -61,18 +61,20 @@ void audio_silent_reset(AudioOut *a)
 
 void audio_silent_tick(AudioOut *a)
 {
-    audio_timing(a, SILENT_RATE, 0);
+    // Standing in for a device that went away it keeps its rate: every change makes the player begin again.
+    int rate = CLAMP(audio_rate(a), 8000, 384000), frames = rate / 200;
+    audio_timing(a, rate, 0);
     unsigned control = audio_controls(a);
     u64 now = now_ns();
     if (control & 1) {
         a->silent_next = 0;
     } else {
-        const u64 step = UINT64_C(1000000000) * SILENT_FRAMES / SILENT_RATE;
+        const u64 step = 5000000;
         if (!a->silent_next || control != a->silent_control || now - MIN(now, a->silent_next) > 4 * step)
             a->silent_next = now + step;
         if (now >= a->silent_next) {
             float scratch[SILENT_FRAMES * 2];
-            audio_supply(a, scratch, SILENT_FRAMES, SILENT_RATE);
+            audio_supply(a, scratch, frames, rate);
             a->silent_next += step;
         }
     }

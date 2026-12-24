@@ -152,6 +152,8 @@ static bool playback(Ui *ui, Panel *q)
         quality = true, set->saver = !set->saver;
     if (quality && ui->w.video)
         watch_quality(ui, ui->w.max_height);
+    if (toggle(ui, q, ID("set-sound"), T_SOUND_ONLY, T_SOUND_ONLY_TEXT, set->sound_only))
+        watch_sound_only(ui, !set->sound_only);
     const Str levels[] = {T(T_OFF), T(T_SKIP_1), T(T_SKIP_2), T(T_SKIP_3)};
     choices(ui, q, ID("set-skip"), T_SKIP, T_SKIP_TEXT, levels, COUNT(levels), set->skip, &skip);
     if (skip >= 0)

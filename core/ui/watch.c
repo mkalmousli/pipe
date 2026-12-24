@@ -11,6 +11,8 @@ static bool can(const Watch *w) { return w->player.ops != NULL; }
 int watch_limit(const Ui *ui)
 {
     const Settings *s = &ui->store.set;
+    if (s->sound_only || ui->hidden)   // nobody looks: saves data and the battery
+        return -1;
     int h = ui->w.max_height > 0 ? ui->w.max_height : s->max_height;
     if (ui->w.max_height <= 0 && s->saver)
         h = h ? MIN(h, 480) : 480;
@@ -102,6 +104,8 @@ void watch_close(Ui *ui)
     items_clear(&w->related);
     captions_free(&w->captions);
     CaptionLoad *loads = w->loads;
+    ui->told.open = NULL;
+    ui_need(ui, 0);
     *w = (Watch){.loads = loads, .track = -1, .max_height = -1, .rate = 1, .likes = -1, .dislikes = -1};
 }
 
@@ -110,9 +114,14 @@ void watch_open(Ui *ui, const Item *it)
     Item *video = item_dup(it);   // `it` may belong to what is closed next
     bool immersive = ui->w.immersive;
     float rate = ui->w.rate;
-    int height = ui->w.max_height;
+    int height = ui->w.max_height, panel = ui->w.panel;
+    bool awake = ui->w.awake;
+    ui->w.awake = false;          // between two videos the device stays awake
+    queue_left(ui, video);
     watch_close(ui);
     Watch *w = &ui->w;
+    w->awake = awake;
+    w->panel = panel;
     w->video = video;
     w->opened_at = ui->now;
     store_unqueue(&ui->store, item_key(&video->v));
@@ -301,7 +310,7 @@ void watch_related(Ui *ui)
     Watch *w = &ui->w;
     if (!ui->x || w->related_done || w->t_related || !w->video || looks_like_link(w->video->v.title) || !w->video->v.title.n)
         return;
-    w->t_related = extract_ask(ui->x, X_RELATED, arena_fmt(&ui->frame, "%s\t%s", w->video->v.url.p, w->video->v.title.p), 0);
+    w->t_related = extract_ask(ui->x, ui->store.set.sound_only ? X_RADIO : X_RELATED, arena_fmt(&ui->frame, "%s\t%s", w->video->v.url.p, w->video->v.title.p), 0);
 }
 
 void watch_comments(Ui *ui)
@@ -313,28 +322,6 @@ void watch_comments(Ui *ui)
     w->t_comments = extract_ask(ui->x, X_COMMENTS, w->video->v.url.p, w->n_comments);
 }
 
-const Item *watch_next(const Ui *ui)
-{
-    const Items *l = &ui->w.related;
-    if (ui->store.queue.n)
-        return ui->store.queue.v[0];
-    for (int i = 0; i < l->n; i++)
-        if (!store_history(&ui->store, item_key(&l->v[i]->v)))
-            return l->v[i];
-    return l->n ? l->v[0] : NULL;
-}
-
-void watch_play_next(Ui *ui)
-{
-    const Item *it = watch_next(ui);
-    if (!it)
-        return;
-    watch_open(ui, it);
-    Page *p = page_watch(ui);
-    if (p)
-        scroll_to(&p->scroll, 0);
-}
-
 static void ended(Ui *ui)
 {
     Watch *w = &ui->w;
@@ -342,8 +329,13 @@ static void ended(Ui *ui)
         ui->sleep_end = false;
         w->next_cancelled = true;
     }
-    if (!w->next_at && !w->next_cancelled && (ui->store.set.autoplay || ui->store.queue.n) && watch_next(ui)) {
-        w->next_at = ui->now + 6 * SEC_NS;
+    if (ui->store.set.repeat == REPEAT_ONE && !w->next_cancelled) {
+        watch_pause(ui, false);   // begins again
+        return;
+    }
+    bool listed = ui->store.queue.n || (ui->store.set.repeat == REPEAT_ALL && ui->store.played.n);
+    if (!w->next_at && !w->next_cancelled && (ui->store.set.autoplay || listed) && watch_next(ui)) {
+        w->next_at = ui->now + (listed || ui->hidden ? 0 : 6 * SEC_NS);   // nobody asks about what was put in a queue
         watch_remember(ui);
     }
     if (!w->next_at)
@@ -389,12 +381,7 @@ void watch_update(Ui *ui)
         w->error = XE_BROKEN;
         scopy(w->message, sizeof w->message, s->error[0] ? s->error : ui_text(T_ERR_PLAYBACK));
     }
-    bool playing = watch_playing(ui);
-    if (playing != w->awake) {
-        w->awake = playing;
-        ui->host->keep_awake(ui->host, playing);
-    }
-    if (playing && ui->now - w->kept_at > 15 * SEC_NS)
+    if (watch_playing(ui) && ui->now - w->kept_at > 15 * SEC_NS)
         watch_remember(ui);
     if (s->status == PIPE_PLAYER_ENDED)
         ended(ui);

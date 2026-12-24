@@ -66,7 +66,7 @@ static void fake_rate(void *self, float r)
     fake_rebase(p, fake_position(p));
     p->rate = r;
 }
-static void fake_height(void *self, int32_t h) { ((FakePlayer *)self)->height = h ? h : 1080; }
+static void fake_height(void *self, int32_t h) { ((FakePlayer *)self)->height = h < 0 ? 0 : h ? h : 1080; }
 static void fake_refresh(void *self, const PipeStream *s, int32_t n) { (void)self; (void)s; (void)n; }
 
 static void fake_paint(FakePlayer *p, i64 us)
@@ -91,7 +91,7 @@ static int fake_texture(void *self, u64 now, PipeTexture *out)
 {
     (void)now;
     FakePlayer *p = self;
-    if (now_ns() - p->opened < 200000000)
+    if (now_ns() - p->opened < 200000000 || !p->height)
         return 0;
     u64 serial = (u64)(fake_position(p) / 41667) + 1;
     if (!p->texture || serial != p->serial) {
@@ -142,7 +142,7 @@ bool player_open(const PlayerOpen *o, PipePlayer *out)
     p->paused = o->paused;
     p->volume = o->volume;
     p->rate = o->rate;
-    p->height = o->max_height ? o->max_height : 1080;
+    fake_height(p, o->max_height);
     fake_rebase(p, o->start_us);
     atomic_fetch_add(&fake_players, 1);
     *out = (PipePlayer){.size = sizeof *out, .abi = PIPE_ABI, .self = p, .ops = &ops};

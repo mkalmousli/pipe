@@ -10,7 +10,7 @@ typedef struct PlayerOpen {
     const PipeStream *streams;  // copied
     int n_streams;
     i64 start_us, duration_us;  // duration 0: find out
-    int max_height;             // 0: automatic, from the screen height and what the machine can decode
+    int max_height;             // 0: automatic, from the screen height and what the machine can decode; -1: only the sound
     int screen_height;
     float volume, rate;
     bool paused;

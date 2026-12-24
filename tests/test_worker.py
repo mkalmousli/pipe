@@ -211,6 +211,21 @@ def beside():
     check(w.beside_items({'onResponseReceivedEndpoints': [box('a'), box('c')]}, items, 'me') is None and len(items) == 3, items)
 
 
+def songs():
+    def run(said, **more):
+        return {'text': said, **more}
+    def song(ident, title, artist, clock='3:05', plays='26K plays'):
+        column = [[run(title)], [run(artist, navigationEndpoint={'browseEndpoint': {'browseId': 'UCa'}}), run(' • '), run(clock)], [run(plays)]]
+        return {'musicResponsiveListItemRenderer': {'overlay': {'x': {'videoId': ident}}, 'flexColumns': [
+            {'musicResponsiveListItemFlexColumnRenderer': {'text': {'runs': c}}} for c in column]}}
+    page = {'a': [song('a', 'One', 'Band'), song('a', 'One', 'Band'), {'musicResponsiveListItemRenderer': {}}, song('b', 'Two', 'Duo', '1:00:01')],
+            'c': [{'nextContinuationData': {'continuation': 'next'}}]}
+    items = []
+    check(w.song_items(page, items) == 'next' and [v['id'] for v in items] == ['a', 'b'], items)
+    check(items[0]['channel'] == 'Band' and items[0]['duration'] == 185 and items[0]['views'] == 26000 and items[1]['duration'] == 3601, items)
+    check(w.song_items({}, items) is None and w.song_items(None, items) is None and len(items) == 2)
+
+
 def sponsors():
     def part(a, b, kind='sponsor', act='skip'):
         return {'segment': [a, b], 'category': kind, 'actionType': act}
@@ -327,6 +342,7 @@ units()
 
 beside()
 sponsors()
+songs()
 for test in (protocol, damage):
     with tempfile.TemporaryDirectory(prefix='pipe-worker-') as d:
         test(pathlib.Path(d))

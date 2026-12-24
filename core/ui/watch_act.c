@@ -120,6 +120,15 @@ int watch_chapter(const Ui *ui, i64 us)
     return at;
 }
 
+void watch_sound_only(Ui *ui, bool on)
+{
+    ui->store.set.sound_only = on;
+    store_changed(&ui->store);
+    watch_quality(ui, ui->w.max_height);
+    ui_toast(ui, on ? T_SOUND_ON : T_SOUND_OFF);
+    buzz(ui, PIPE_HAPTIC_TICK);
+}
+
 void watch_quality(Ui *ui, int height)
 {
     ui->w.max_height = height;

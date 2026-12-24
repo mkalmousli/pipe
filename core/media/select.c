@@ -37,7 +37,7 @@ static int rank(int kind, int height)
 
 static i64 score(const StreamInfo *s, const Limits *l)
 {
-    int kind = stream_kind(s->vcodec), want = l->max_height;
+    int kind = stream_kind(s->vcodec), want = l->max_height < 0 ? 1 : l->max_height;   // no sound of its own: the smallest
     if (!want) {
         want = MAX(l->screen_height ? l->screen_height * 5 / 4 : 1080, 360);
         if (av_cpu_count() < 4)
@@ -58,6 +58,9 @@ int select_video(const StreamInfo *s, int n, const Limits *l)
 {
     int best = -1;
     i64 high = -1;
+    for (int i = 0; i < n && l->max_height < 0; i++)
+        if (info_audio(&s[i]) && !info_video(&s[i]))
+            return -1;
     for (int i = 0; i < n; i++) {
         if (!info_video(&s[i]) || !decodable(stream_kind(s[i].vcodec)))
             continue;

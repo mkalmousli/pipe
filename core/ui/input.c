@@ -331,10 +331,18 @@ void input_event(Ui *ui, const PipeEvent *e)
             ui->laid_out = false;
         }
         break;
+    case PIPE_EV_SEEK:
+        if (ui->w.video)
+            watch_seek(ui, (i64)((double)CLAMP(e->x, 0.f, 1e7f) * 1e6));
+        break;
     case PIPE_EV_SUSPEND:
+        ui->hidden = true;
+        watch_quality(ui, ui->w.max_height);
         watch_remember(ui);
         break;
     case PIPE_EV_RESUME:
+        ui->hidden = false;
+        watch_quality(ui, ui->w.max_height);
         if (ui->up)
             update_check_now(ui->up);
         break;

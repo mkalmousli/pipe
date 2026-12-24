@@ -93,7 +93,7 @@ static void take_answers(Ui *ui)
     }
 }
 
-void (*const page_draw[PG_KINDS])(Ui *, Page *) = {home_page, search_page, list_page, library_page, settings_page, watch_page};
+void (*const page_draw[PG_KINDS])(Ui *, Page *) = {home_page, search_page, list_page, library_page, settings_page, watch_page, queue_page};
 
 static void draw(Ui *ui)
 {
@@ -168,6 +168,7 @@ u64 ui_frame(Ui *ui, const PipeFrame *f)
     suggest_update(ui);
     watch_update(ui);
     draw(ui);
+    now_update(ui);
     ui_need(ui, store_tick(&ui->store, ui->now));
     if (gfx_animating(ui->g) || !ui->laid_out || ui->ring_t > 0)
         ui_need(ui, 0);

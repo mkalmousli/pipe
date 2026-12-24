@@ -52,6 +52,17 @@ bool icon_button(Ui *ui, u64 id, float cx, float cy, float size, Icon ic, Color 
     return st & CLICKED;
 }
 
+bool sound_button(Ui *ui, u64 id, float right, float cy, Color ink)
+{
+    bool on = ui->store.set.sound_only;
+    float v = anim(ui, ID("sound-only"), on ? 1 : 0, 160), d = UX(40), cx = right - UX(22);
+    gfx_rect(ui->g, (Rect){cx - d / 2, cy - d / 2, d, d}, d / 2, with_alpha(ui->t->accent, v));
+    if (!icon_button(ui, id, cx, cy, 44, IC_SOUND, mix_color(ink, ui->t->on_accent, v), 0))
+        return false;
+    watch_sound_only(ui, !on);
+    return true;
+}
+
 bool chip(Ui *ui, u64 id, float *x, float y, Str label, bool on, bool draw)
 {
     float w = ceilf(text_w(ui, FONT_BOLD, TS_SMALL, label) + UX(28)), h = UX(34);

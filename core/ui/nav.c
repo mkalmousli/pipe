@@ -114,7 +114,9 @@ static void switch_tab(Ui *ui, PageKind kind)
             forget(ui, ui->n_pages - 1);
     if (kind == PG_SEARCH && top->kind != PG_SEARCH) {
         field_set(&ui->field, S(""));
-        push(ui, page_new(PG_SEARCH, ""));
+        Page *p = page_new(PG_SEARCH, "");
+        p->tab = ui->store.set.sound_only;
+        push(ui, p);
     } else if (kind != PG_SEARCH && kind != PG_HOME) {
         push(ui, page_new(kind, ""));
     }
@@ -255,6 +257,13 @@ static void set_query(Ui *ui, Page *p, const char *query)
     ui_need(ui, 0);
 }
 
+void search_kind(Ui *ui, Page *p, bool songs)
+{
+    char *query = arena_fmt(&ui->frame, "%s", p->query);
+    p->tab = songs;
+    set_query(ui, p, query);
+}
+
 void live_search(Ui *ui, Page *p, Str words)
 {
     set_query(ui, p, str_c(&ui->frame, words));
@@ -291,7 +300,9 @@ void do_search(Ui *ui, Str words)
         ui->focus = 0;
         field_set(&ui->field, str(top->query));
     } else {
-        nav_push(ui, page_new(PG_SEARCH, query));
+        Page *p = page_new(PG_SEARCH, query);
+        p->tab = top->kind == PG_SEARCH ? top->tab : ui->store.set.sound_only;
+        nav_push(ui, p);
     }
 }
 
@@ -300,7 +311,7 @@ void page_ask(Ui *ui, Page *p)
 {
     if (!ui->x || p->ticket || p->error || !p->query[0] || p->items.n >= ASK_COUNT_MAX || (p->asked && !p->more))
         return;
-    p->ticket = extract_ask(ui->x, p->kind == PG_SEARCH ? X_SEARCH : X_LIST, p->query, p->items.n);
+    p->ticket = extract_ask(ui->x, p->kind == PG_SEARCH ? (p->tab ? X_SONGS : X_SEARCH) : X_LIST, p->query, p->items.n);
 }
 
 void page_retry(Ui *ui, Page *p)

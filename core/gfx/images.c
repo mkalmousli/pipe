@@ -43,12 +43,25 @@ static u64 hash_url(Str url, u64 seed, u64 prime)
     return seed;
 }
 
+static void disk_key(char key[33], u64 first, Str url)
+{
+    snprintf(key,33,"%016llx%016llx",(unsigned long long)first,
+             (unsigned long long)hash_url(url,UINT64_C(0x9e3779b97f4a7c15),UINT64_C(0xc2b2ae3d27d4eb4f)));
+}
+
+char *gfx_image_path(const Gfx *g, Str url, Arena *a)
+{
+    if (!g->images || !g->images->dir || !url.n) return NULL;
+    char key[33];
+    disk_key(key,hash_url(url,UINT64_C(14695981039346656037),UINT64_C(1099511628211)),url);
+    return arena_fmt(a,"%s/%s",g->images->dir,key);
+}
+
 static void load(GfxImages *b, Image *e)
 {
     Str url = str(e->url);
     char key[33];
-    snprintf(key,sizeof key,"%016llx%016llx",(unsigned long long)e->key,
-             (unsigned long long)hash_url(url,UINT64_C(0x9e3779b97f4a7c15),UINT64_C(0xc2b2ae3d27d4eb4f)));
+    disk_key(key,e->key,url);
     Buf body = {0};
     pthread_mutex_lock(&b->disk);
     if (!atomic_load(&b->cancel.stop)) gfx_disk_read(b->dir,key,&body);

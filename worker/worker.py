@@ -32,6 +32,7 @@ YOUTUBE_ID = re.compile(r'(?:[?&]v=|/)([\w-]{11})(?:$|[?&/#])')
 WATCH = 'https://www.youtube.com/watch?v='
 SPONSOR = 'https://sponsor.ajay.app/api/skipSegments/'
 VOTES = 'https://returnyoutubedislikeapi.com/votes?videoId='
+SONGS = 'EgWKAQIIAWoKEAoQAxAEEAkQBQ=='                          # what the music search sends for its tab "Songs"
 SKIPS = {'sponsor': 1, 'selfpromo': 2, 'interaction': 2, 'intro': 3, 'outro': 3, 'preview': 3, 'music_offtopic': 3}
 SUGGEST = 'https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&'
 
@@ -657,6 +658,44 @@ class Site:
             return {'items': [], 'more': False}
         return self.page(f'ytsearch{MAX_ENTRIES}:{query}', offset, count, search=True)
 
+    def songs(self, query, offset, count):
+        """Songs instead of videos. Artist and length are only in the site's own answer; without it the list is plainer."""
+        query = text(query, 300)
+        if not query:
+            return {'items': [], 'more': False}
+        try:
+            answer = self.grow('songs ' + query, offset, count, lambda token: self.song_page(query, token), song_items)
+            if answer['items'] or offset:
+                return answer
+        except Exception as e:
+            if classify(e)[0] in ('offline', 'login'):
+                raise
+            log(f'no song search: {type(e).__name__}: {e}')
+        return self.search(query, offset, count)
+
+    def song_page(self, query, token):
+        ydl = self.borrow('list')
+        ie = ydl.get_info_extractor('YoutubeMusicSearchURL')
+        ie.initialize()
+        ask = {'continuation': token} if token else {'query': query, 'params': SONGS}
+        page = ie._extract_response(item_id=query, ep='search', query=ask, default_client='web_music')
+        self.give_back('list', ydl)
+        return page
+
+    def radio(self, url, title, offset, count):
+        """Music that goes on from a song."""
+        found = YOUTUBE_ID.search(url or '') if YOUTUBE.match(url or '') else None
+        if found:
+            try:
+                answer = self.related(url, 'RD' + found[1], found[1], offset, count)
+                if answer['items']:
+                    return answer
+            except Exception as e:
+                if classify(e)[0] in ('offline', 'login'):
+                    raise
+                log(f'no radio for this song: {type(e).__name__}: {e}')
+        return self.near(url, title, offset, count)
+
     def list(self, url, offset, count):
         if not web(url):
             raise Failure('unavailable', 'This is not a web address.')
@@ -691,26 +730,33 @@ class Site:
         answer['items'] = [v for v in answer['items'] if v['url'] != url]
         return answer
 
-    def beside(self, video_id, offset, count):
+    def grow(self, key, offset, count, ask, read):
+        """A list that comes in pages with tokens: `ask` gets a page, `read` adds its items and returns the next token."""
         with self.lock:
-            entry = self.nearby.get(video_id)
+            entry = self.nearby.get(key)
         if not entry or (not offset and time.time() - entry['at'] > SESSION_S):
             entry = {'items': [], 'token': '', 'at': time.time()}
         rounds = 0
         while len(entry['items']) < offset + count and entry['token'] is not None and rounds < 2:
             rounds += 1
             checkpoint()
+            page = ask(entry['token'])
+            items, entry = list(entry['items']), dict(entry)
+            entry['token'] = read(page, items)
+            entry['items'] = items
+        self.remember(self.nearby, key, entry, 40)
+        return {'items': entry['items'][offset:offset + count],
+                'more': len(entry['items']) > offset + count or entry['token'] is not None}
+
+    def beside(self, video_id, offset, count):
+        def ask(token):
             ydl = self.borrow('list')
             ie = ydl.get_info_extractor('YoutubeTab')
             ie.initialize()
-            page = ie._call_api('next', {'continuation': entry['token']} if entry['token'] else {'videoId': video_id}, video_id)
+            page = ie._call_api('next', {'continuation': token} if token else {'videoId': video_id}, video_id)
             self.give_back('list', ydl)
-            items, entry = list(entry['items']), dict(entry)
-            entry['token'] = beside_items(page, items, video_id)
-            entry['items'] = items
-        self.remember(self.nearby, video_id, entry, 40)
-        return {'items': entry['items'][offset:offset + count],
-                'more': len(entry['items']) > offset + count or entry['token'] is not None}
+            return page
+        return self.grow(video_id, offset, count, ask, lambda page, items: beside_items(page, items, video_id))
 
     def get_json(self, url):
         ydl = self.borrow('suggest')
@@ -1007,10 +1053,37 @@ def beside_items(page, items, video_id):
             'channel_url': f'https://www.youtube.com/channel/{channel}' if channel else '',
             'thumb': f'https://i.ytimg.com/vi/{ident}/hqdefault.jpg',
             'published': next((s for s in said if re.fullmatch(r'\d+ \w+ ago', s)), ''),
-            'duration': sum(int(n) * 60 ** i for i, n in enumerate(reversed(clock.split(':')))) if clock else -1,
+            'duration': seconds(clock),
             'views': views, 'live': any(b.upper() == 'LIVE' for b in badges), 'is_list': False})
     tokens = [t for c in find_all(part, 'continuationItemRenderer', []) for t in find_all(c, 'token', []) if isinstance(t, str)]
     return tokens[-1] if tokens else None
+
+
+def song_items(page, items):
+    """Adds the songs of an answer of the music search to `items`; returns how to go on, or None."""
+    have = {v['id'] for v in items}
+    for box in find_all(page, 'musicResponsiveListItemRenderer', []):
+        ident = next((i for i in find_all(box.get('overlay'), 'videoId', []) if isinstance(i, str)), '')
+        columns = [[p for p in find_all(c, 'runs', []) for p in p if isinstance(p, dict)] for c in box.get('flexColumns') or []]
+        if not ident or ident in have or not columns or not columns[0]:
+            continue
+        have.add(ident)
+        said = columns[1] if len(columns) > 1 else []
+        artists = [p for p in said if str(next(iter(find_all(p, 'browseId', [])), '')).startswith('UC')]
+        clock = next((text(p.get('text')) for p in said if re.fullmatch(r'\d+(:\d\d){1,2}', text(p.get('text')))), '')
+        plays = next((text(p.get('text')) for c in columns[2:] for p in c), '')
+        items.append({
+            'id': ident, 'url': WATCH + ident, 'title': text(columns[0][0].get('text')),
+            'channel': ', '.join(text(p.get('text')) for p in artists) or (text(said[0].get('text')) if said else ''),
+            'channel_url': f"https://www.youtube.com/channel/{find_all(artists[0], 'browseId', [])[0]}" if artists else '',
+            'thumb': f'https://i.ytimg.com/vi/{ident}/hqdefault.jpg', 'published': '', 'duration': seconds(clock),
+            'views': counted(plays), 'live': False, 'is_list': False})
+    more = [d.get('continuation') for d in find_all(page, 'nextContinuationData', []) if isinstance(d, dict)]
+    return more[-1] if more and isinstance(more[-1], str) else None
+
+
+def seconds(clock):
+    return sum(int(n) * 60 ** i for i, n in enumerate(reversed(clock.split(':')))) if clock else -1
 
 
 def counted(words):
@@ -1073,6 +1146,10 @@ class Server:
         count = min(max(number(r.get('count'), 24), 1), 100)
         if op == 'search':
             return site.search(r.get('q'), offset, count)
+        if op == 'songs':
+            return site.songs(r.get('q'), offset, count)
+        if op == 'radio':
+            return site.radio(r.get('url'), r.get('title'), offset, count)
         if op == 'list':
             return site.list(r.get('url'), offset, count)
         if op == 'resolve':

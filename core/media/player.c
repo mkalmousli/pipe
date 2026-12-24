@@ -75,7 +75,7 @@ static void op_rate(void *self, float r)
     sound_rate(p->sound, r);
 }
 
-static void op_max_height(void *self, i32 h) { Player *p = self; WISH(p, p->max_height = MAX(h, 0)); }
+static void op_max_height(void *self, i32 h) { Player *p = self; WISH(p, p->max_height = MAX(h, -1)); }
 
 static void op_refresh(void *self, const PipeStream *s, i32 n)
 {
@@ -133,7 +133,7 @@ bool player_open(const PlayerOpen *o, PipePlayer *out)
     p->paused = o->paused;
     p->volume = CLAMP(o->volume, 0.0f, 1.0f);
     p->rate = o->rate > 0 ? CLAMP(o->rate, 0.25f, 3.0f) : 1;
-    p->max_height = MAX(o->max_height, 0);
+    p->max_height = MAX(o->max_height, -1);
     p->screen_height = o->screen_height;
     p->duration = MAX(o->duration_us, 0);
     p->seek_us = MAX(o->start_us, 0);

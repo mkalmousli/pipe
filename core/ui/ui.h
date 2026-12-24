@@ -18,12 +18,12 @@ typedef struct Ui Ui;
 #define T(id) str(ui_text(id))
 
 // ---- pages ----
-typedef enum { PG_HOME, PG_SEARCH, PG_LIST, PG_LIBRARY, PG_SETTINGS, PG_WATCH, PG_KINDS } PageKind;
+typedef enum { PG_HOME, PG_SEARCH, PG_LIST, PG_LIBRARY, PG_SETTINGS, PG_WATCH, PG_QUEUE, PG_KINDS } PageKind;
 enum { MAX_PAGES = 24, PAGE_ROWS = 4, PAGE_ITEMS = 600 };
 typedef struct Retry { u64 at, last; int n; } Retry;   // see retry_due
 typedef struct Page {
     PageKind kind;
-    int tab;                       // library section
+    int tab;                       // section; SEARCH: 1 songs
     char *query;                   // SEARCH: the words, LIST: the address; never NULL
     Item *about;                   // LIST: the channel or playlist itself, may be NULL
     Items items;
@@ -76,6 +76,7 @@ enum { MAX_CHAPTERS = 100 };
 typedef struct Skip { i64 from_us, to_us; int level; bool done; } Skip;
 enum { MAX_SKIPS = 60 };
 typedef struct CaptionLoad CaptionLoad;
+enum { PANEL_NONE, PANEL_NEXT, PANEL_COMMENTS, PANEL_CHAPTERS, PANEL_ABOUT, PANEL_KINDS };
 typedef struct Watch {
     Item *video;                   // NULL: nothing is open
     PipePlayer player;             // ops NULL while opening
@@ -119,6 +120,7 @@ typedef struct Watch {
     bool boost;                    // double speed while a finger rests on the picture
     bool fill;                     // whole screen: cut the edges off instead of black bars
     bool awake;                    // the screen saver is held off
+    int panel;                     // PANEL_*, TV: what is beside the picture
 } Watch;
 
 // ---- input and drawing ----
@@ -203,6 +205,15 @@ typedef struct Motion {
     float px, py;                  // the second finger
 } Motion;
 
+typedef struct Told {              // to the host, see now.c
+    bool any;
+    const Item *open;              // only compared
+    u32 flags;
+    float rate;
+    i64 position_us, duration_us;
+    u64 at;
+} Told;
+
 typedef enum { NAV_NONE, NAV_BACK, NAV_TAB, NAV_PUSH } NavOp;
 struct Ui {
     PipeHost *host;
@@ -272,6 +283,10 @@ struct Ui {
     Suggest suggest;
     Retry feed_retry;
     Watch w;
+    Told told;
+    bool hidden;                   // nobody sees the window
+    int grabbed;                   // row of the queue that is being moved, counted from 1
+    float grab_y;                  // where in the row it was taken
     u64 sleep_at;                  // the sleep timer pauses then, 0: off
     bool sleep_end;                // it waits for the end of this video
     bool given;                    // another core has taken over: leave the window alone
@@ -335,6 +350,7 @@ void open_item(Ui *ui, const Item *it);
 void open_channel(Ui *ui, const XVideo *v);
 void open_link(Ui *ui, Str link);
 bool looks_like_link(Str s);
+void search_kind(Ui *ui, Page *p, bool songs);  // the same words, other results
 void do_search(Ui *ui, Str words);
 void live_search(Ui *ui, Page *p, Str words);  // results while typing; stays on this page and in no history
 void page_ask(Ui *ui, Page *p);                // first or next part of its list, if one is needed
@@ -375,7 +391,8 @@ void draw_picture(Ui *ui, Rect r, float radius, Str url, Color back);   // back:
 typedef enum { IC_HOME, IC_SEARCH, IC_LIBRARY, IC_SETTINGS, IC_PLAY, IC_PAUSE, IC_NEXT, IC_VOLUME, IC_MUTED, IC_CAPTIONS,
                IC_TUNE, IC_FULL, IC_UNFULL, IC_BACK, IC_CLOSE, IC_CHECK, IC_PLUS, IC_SAVE, IC_SAVED, IC_MORE, IC_LINK,
                IC_CLOCK, IC_TRASH, IC_REFRESH, IC_RIGHT, IC_DOWN, IC_UP, IC_USER, IC_GLOBE, IC_ALERT, IC_FORWARD, IC_REWIND,
-               IC_KEYBOARD, IC_BACKSPACE, IC_LEFT, IC_LIKE, IC_DISLIKE } Icon;
+               IC_KEYBOARD, IC_BACKSPACE, IC_LEFT, IC_LIKE, IC_DISLIKE, IC_QUEUE,
+               IC_COMMENT, IC_PREV, IC_SHUFFLE, IC_REPEAT, IC_REPEAT_ONE, IC_GRIP, IC_SOUND } Icon;
 void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c);   // pixels
 void draw_mark(Ui *ui, float x, float y, float h);  // the program's sign
 
@@ -410,6 +427,7 @@ int grid_columns(const Ui *ui, float w);
 // A grid of cards below y. Draws only what is visible. more: draws placeholders at the end. Returns the height;
 // *reached is set when the end comes near.
 float cards_grid(Ui *ui, u64 id, const Items *l, float x, float y, float w, int place, bool more, bool *reached);
+void card_picture(Ui *ui, Rect r, const Item *it, float radius);  // with its length and how far it was watched
 float cards_row(Ui *ui, u64 id, const Items *l, Scroll *s, float y, int place);
 float placeholder_grid(Ui *ui, float x, float y, float w, int rows);
 float card_h(Ui *ui, float w);
@@ -461,8 +479,16 @@ bool watch_result(Ui *ui, XResult *r);
 void watch_retry(Ui *ui);
 int watch_limit(const Ui *ui);                 // highest picture height that is wanted, 0: automatic
 float watch_loudness(const Ui *ui);
+// queue.c
 const Item *watch_next(const Ui *ui);
 void watch_play_next(Ui *ui);
+void watch_prev(Ui *ui);                       // to the beginning first, then to the video before
+void queue_left(Ui *ui, const Item *next);     // the open video goes into Store.played because `next` opens
+void queue_open(Ui *ui, int i);                // plays that one of the queue; those before it count as played
+void queue_back(Ui *ui, int i);                // plays that one of Store.played; all after it wait again
+void queue_shuffle(Ui *ui);
+void queue_repeat(Ui *ui);                     // off, all, one
+void now_update(Ui *ui);                       // now.c, after everything else in a frame
 void watch_remember(Ui *ui);
 void watch_comments(Ui *ui);
 void watch_related(Ui *ui);
@@ -478,6 +504,8 @@ void watch_rate(Ui *ui, float r);
 void watch_sleep(Ui *ui, int minutes);         // 0 off, -1 at the end of this video
 void watch_sleep_update(Ui *ui);
 int watch_chapter(const Ui *ui, i64 us);       // which one that is in, -1: none
+void watch_sound_only(Ui *ui, bool on);         // no picture, from now on for every video
+bool sound_button(Ui *ui, u64 id, float right, float cy, Color ink);  // the switch for that, 44 units wide
 void watch_quality(Ui *ui, int height);        // -1: from the settings
 void watch_immersive(Ui *ui, bool on);
 void watch_controls(Ui *ui);                   // shows them for a while
@@ -496,6 +524,17 @@ Rect mini_rect(const Ui *ui);
 bool controls_up(const Ui *ui);
 void captions_draw(Ui *ui, Rect r, float bottom);
 void controls_draw(Ui *ui, Rect r, float alpha);     // player_controls.c
+void scrub_bar(Ui *ui, float x, float cy, float w, Color ink);
+// screen_watch.c: parts of a video's page. They draw at x, y in a width and return their height.
+float watch_actions(Ui *ui, float x, float y, float w);
+float watch_about(Ui *ui, float x, float y, float w);
+float watch_remarks(Ui *ui, float x, float y, float w, bool titled);
+float watch_related_list(Ui *ui, float x, float y, float w);
+void tv_watch(Ui *ui, Page *p);                      // screen_tv.c
+void tv_panel(Ui *ui, int panel);                    // opens it, or closes it if it is open
+bool tv_menu_beside(const Ui *ui);                   // the menu is one of the player and takes the place of the panel
+Rect tv_panel_rect(const Ui *ui);
+void queue_page(Ui *ui, Page *p);                    // screen_queue.c
 bool touch_ui(const Ui *ui);
 float bar_h(const Ui *ui);                     // the tab bar of a phone, with its inset
 

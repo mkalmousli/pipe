@@ -206,7 +206,7 @@ static void typing(void)
     settle(c, 1500);   // results come by themselves and are not remembered as a search
     assert(!strcmp(top(c)->query, "bread") && top(c)->live && top(c)->items.n && focus_group(ui) == GROUP_KEYS);
     int before = ui->store.n_searches, pages = ui->n_pages;
-    c = swap_but(c, "while typing", (Rect){600, 120, 680, 500});   // thumbnails that were seen larger before
+    c = swap_but(c, "while typing", (Rect){600, 120, 680, 600});   // thumbnails that were seen larger before
     ui = ui_of(c);
     assert(top(c)->live && !strcmp(ui->field.text, "bread "));
     key(c, PIPE_KEY_REWIND);

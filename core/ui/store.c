@@ -39,8 +39,8 @@ void store_json(Buf *b, const Store *s)
             t->autoplay ? "true" : "false", t->saver ? "true" : "false", t->muted ? "true" : "false",
             (int)lroundf(t->volume * 1000));
     buf_str(b, t->suggest ? "true" : "false");
-    buf_fmt(b, ",\"skip\":%d,\"votes\":%s,\"size\":%d,\"view\":%d,\"sort\":%d,\"load_ms\":%d,\"caption_lang\":", t->skip,
-            t->votes ? "true" : "false", t->size, t->view, t->sort, t->load_ms);
+    buf_fmt(b, ",\"skip\":%d,\"votes\":%s,\"size\":%d,\"view\":%d,\"sort\":%d,\"repeat\":%d,\"sound_only\":%s,\"load_ms\":%d,\"caption_lang\":", t->skip,
+            t->votes ? "true" : "false", t->size, t->view, t->sort, t->repeat, t->sound_only ? "true" : "false", t->load_ms);
     buf_json_str(b, str(t->caption_lang));
     buf_str(b, ",\"language\":");
     buf_json_str(b, str(t->language));
@@ -63,6 +63,8 @@ void store_json(Buf *b, const Store *s)
     items_json(b, &s->hidden, STORE_HIDDEN);
     buf_str(b, ",\"queue\":");
     items_json(b, &s->queue, STORE_QUEUE);
+    buf_str(b, ",\"played\":");
+    items_json(b, &s->played, STORE_PLAYED);
     buf_str(b, ",\"searches\":");
     searches_json(b, s);
     store_lists_json(b, s);
@@ -97,6 +99,7 @@ static void clear(Store *s)
     items_clear(&s->feed);
     items_clear(&s->hidden);
     items_clear(&s->queue);
+    items_clear(&s->played);
     store_shelf_clear(s);
     while (s->n_searches)
         free(s->searches[--s->n_searches]);
@@ -118,7 +121,9 @@ void store_parse(Store *s, const J *o)
     set->size = (int)CLAMP(json_int(t, "size", def.size), 0, 3);
     set->view = (int)CLAMP(json_int(t, "view", 0), 0, 3);
     set->sort = (int)CLAMP(json_int(t, "sort", 0), 0, 3);
+    set->repeat = (int)CLAMP(json_int(t, "repeat", 0), 0, 2);
     set->load_ms = (int)CLAMP(json_int(t, "load_ms", def.load_ms), 300, 20000);
+    set->sound_only = json_bool(t, "sound_only", false);
     set->saver = json_bool(t, "saver", def.saver);
     set->muted = json_bool(t, "muted", def.muted);
     set->volume = (float)CLAMP(json_int(t, "volume", 1000), 0, 1000) / 1000;
@@ -137,6 +142,7 @@ void store_parse(Store *s, const J *o)
     items_parse(&s->saved, json_get(o, "saved"), STORE_SAVED);
     items_parse(&s->hidden, json_get(o, "hidden"), STORE_HIDDEN);
     items_parse(&s->queue, json_get(o, "queue"), STORE_QUEUE);
+    items_parse(&s->played, json_get(o, "played"), STORE_PLAYED);
     items_parse(&s->feed, json_get(o, "feed"), STORE_FEED);
     store_lists_parse(s, o);
     items_parse(&s->shelf_new, json_get(o, "shelf_new"), STORE_SHELF);
@@ -209,24 +215,6 @@ void store_hide(Store *s, const XVideo *v, bool channel)
         for (int i = lists[k]->n - 1; i >= 0; i--)
             if (store_hidden(s, &lists[k]->v[i]->v))
                 items_remove(lists[k], i);
-    store_changed(s);
-}
-
-void store_unqueue(Store *s, Str key)
-{
-    int i = items_find(&s->queue, key);
-    if (i < 0)
-        return;
-    items_remove(&s->queue, i);
-    store_changed(s);
-}
-
-void store_queue(Store *s, const Item *it, bool next)
-{
-    Item *copy = item_dup(it);
-    store_unqueue(s, item_key(&copy->v));
-    items_insert(&s->queue, next ? 0 : s->queue.n, copy);
-    items_trim(&s->queue, STORE_QUEUE);
     store_changed(s);
 }
 
@@ -310,6 +298,7 @@ void store_clear_history(Store *s)
 {
     store_shelf_clear(s);
     items_clear(&s->history);
+    items_clear(&s->played);
     items_clear(&s->hidden);
     while (s->n_searches)
         free(s->searches[--s->n_searches]);

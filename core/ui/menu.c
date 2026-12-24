@@ -291,6 +291,12 @@ void menu_draw(Ui *ui)
         r.y = m->y + UX(48);
     else if (m->kind != MENU_VIDEO && !m->item)
         r.y = m->y - r.h - UX(28);
+    bool beside = tv_menu_beside(ui);
+    if (beside) {   // the video goes on in view
+        r = tv_panel_rect(ui);
+        r.h = fminf(r.h, (float)n * row + 2 * pad);
+        h = r.h - 2 * pad;
+    }
     r.y = roundf(CLAMP(r.y, edge * !sheet, fmaxf(0, ui->H - r.h - edge * !sheet)));
     float down = sheet && touch_ui(ui) ? CLAMP(ui->mo.sheet.x, 0.f, 1.f) : 0, round = touch_ui(ui) ? UX(20) : 0;
     if (down > 0)
@@ -298,7 +304,7 @@ void menu_draw(Ui *ui)
     ui->mo.inert = ui->mo.closing;
     ui->layer = 1;
     ui->group = GROUP_PAGE + 9;
-    if (sheet || ui->tv)
+    if (sheet || (ui->tv && !beside))
         gfx_rect(ui->g, (Rect){0, 0, ui->W, ui->H}, 0, with_alpha(0x000000ff, 0.5f * (1 - down)));
     gfx_shadow(ui->g, r, UX(16), UX(28), ui->t->shadow);
     gfx_rect(ui->g, sheet ? (Rect){r.x, r.y, r.w, r.h + round} : r, sheet ? round : UX(14), ui->t->surface);

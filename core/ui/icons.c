@@ -218,6 +218,44 @@ void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
     case IC_DISLIKE:
         PATH(7.5f, 13.5f, 11.5f, 20.5f, 13.5f, 19, 13, 14.5f, 19.5f, 14.5f, 18, 4.5f, 7.5f, 4.5f, 7.5f, 13.5f, 3.5f, 13.5f, 3.5f, 4.5f, 7.5f, 4.5f);
         break;
+    case IC_QUEUE:
+        line(&p, 4, 6, 20, 6);
+        line(&p, 4, 12, 13, 12);
+        line(&p, 4, 18, 11, 18);
+        solid(&p, 16, 13, 16, 20, 21.5f, 16.5f);
+        break;
+    case IC_COMMENT: PATH(4, 5, 20, 5, 20, 16, 12, 16, 8, 20, 8, 16, 4, 16, 4, 5); break;
+    case IC_PREV:
+        solid(&p, 18, 6.5f, 18, 17.5f, 9, 12);
+        line(&p, 5.8f, 6, 5.8f, 18);
+        break;
+    case IC_SHUFFLE:
+        PATH(4, 7, 8, 7, 16, 17, 20, 17);
+        PATH(4, 17, 8, 17, 10, 14.5f);
+        PATH(14, 9.5f, 16, 7, 20, 7);
+        PATH(17.6f, 4.6f, 20, 7, 17.6f, 9.4f);
+        PATH(17.6f, 14.6f, 20, 17, 17.6f, 19.4f);
+        break;
+    case IC_REPEAT:
+    case IC_REPEAT_ONE:
+        PATH(4.5f, 11, 4.5f, 7, 19, 7);
+        PATH(16.4f, 4.4f, 19, 7, 16.4f, 9.6f);
+        PATH(19.5f, 13, 19.5f, 17, 5, 17);
+        PATH(7.6f, 14.4f, 5, 17, 7.6f, 19.6f);
+        if (ic == IC_REPEAT_ONE)
+            line(&p, 12, 10.2f, 12, 13.8f);
+        break;
+    case IC_SOUND:   // headphones
+        arc(&p, 12, 12.5f, 7.8f, -3.14f, 0);
+        line(&p, 4.2f, 12.5f, 4.2f, 17);
+        line(&p, 19.8f, 12.5f, 19.8f, 17);
+        box(&p, 3.6f, 13.6f, 4, 6.4f, 1.6f, true);
+        box(&p, 16.4f, 13.6f, 4, 6.4f, 1.6f, true);
+        break;
+    case IC_GRIP:
+        line(&p, 5, 9.5f, 19, 9.5f);
+        line(&p, 5, 14.5f, 19, 14.5f);
+        break;
     case IC_USER:
         box(&p, 8, 3.5f, 8, 8, 4, false);
         arc(&p, 12, 21, 7.2f, -2.95f, -0.19f);

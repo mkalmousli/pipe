@@ -3,7 +3,7 @@
 
 #include "ui.h"
 
-static float actions(Ui *ui, float x, float y, float w)
+float watch_actions(Ui *ui, float x, float y, float w)
 {
     const Watch *k = &ui->w;
     const XVideo *v = &k->video->v;
@@ -60,7 +60,7 @@ static float actions(Ui *ui, float x, float y, float w)
     return y + h - top;
 }
 
-static float description(Ui *ui, float x, float y, float w)
+float watch_about(Ui *ui, float x, float y, float w)
 {
     Watch *k = &ui->w;
     Str text = str(k->description), meta = fmt_meta(ui, &k->video->v);
@@ -114,7 +114,7 @@ static i64 time_in(const char *s)
     return -1;
 }
 
-static float comments(Ui *ui, float x, float y, float w, bool titled)
+float watch_remarks(Ui *ui, float x, float y, float w, bool titled)
 {
     Watch *k = &ui->w;
     float top = y, d = UX(36), tx = x + d + UX(12), tw = w - d - UX(12);
@@ -187,12 +187,16 @@ static float list(Ui *ui, u64 id, const Items *l, float x, float y, float w, int
     return y - top;
 }
 
-static float related(Ui *ui, float x, float y, float w)
+float watch_related_list(Ui *ui, float x, float y, float w)
 {
     const Watch *k = &ui->w;
     float top = y;
     if (ui->store.queue.n) {
-        y += heading(ui, x, y, T(T_QUEUE)) + UX(16);
+        Str all = str(arena_fmt(&ui->frame, "%s  %d", ui_text(T_QUEUE), ui->store.queue.n));
+        float bw = button_w(ui, IC_QUEUE, all);
+        if (!ui->tv && button(ui, ID("queue-open"), (Rect){x, y, bw, UX(44)}, IC_QUEUE, all, BTN_PLAIN, 0))
+            nav_push(ui, page_new(PG_QUEUE, ""));
+        y += ui->tv ? heading(ui, x, y, all) + UX(16) : UX(58);
         y += list(ui, ID("queue"), &ui->store.queue, x, y, w, CARD_QUEUE) + UX(20);
     }
     y += heading(ui, x, y, T(T_RELATED)) + UX(16);
@@ -213,9 +217,9 @@ static float details(Ui *ui, float x, float y, float w)
     const Watch *k = &ui->w;
     float top = y;
     y += draw_box(ui, FONT_BOLD, ui->wide ? TS_TITLE : TS_HEAD, (Rect){x, y, w, UX(120)}, ui->t->text, k->video->v.title, 3, true) + UX(16);
-    y += actions(ui, x, y, w) + UX(16);
+    y += watch_actions(ui, x, y, w) + UX(16);
     if (k->description)
-        y += description(ui, x, y, w) + UX(28);
+        y += watch_about(ui, x, y, w) + UX(28);
     else
         skeleton(ui, (Rect){x, y, w, UX(96)}, UX(RADIUS_CARD)), y += UX(124);
     return y - top;
@@ -237,47 +241,13 @@ static float sections(Ui *ui, Page *p, float x, float y, float w)
     ui->group = group;
     y += UX(56);
     if (p->tab == 1) {
-        y += comments(ui, x, y, fminf(w, UX(900)), false);
+        y += watch_remarks(ui, x, y, fminf(w, UX(900)), false);
     } else if (p->tab == 2) {
-        y += ui->w.description ? description(ui, x, y, fminf(w, UX(900))) : 0;
-    } else if (ui->tv && ui->w.related.n) {
-        if (ui->store.queue.n) {
-            y += heading(ui, x, y, T(T_QUEUE)) + UX(16);
-            y += cards_grid(ui, ID("queue"), &ui->store.queue, x, y, w, CARD_QUEUE, false, NULL) + UX(16);
-        }
-        y += cards_grid(ui, ID("related"), &ui->w.related, x, y, w, CARD_FEED, false, NULL);
+        y += ui->w.description ? watch_about(ui, x, y, fminf(w, UX(900))) : 0;
     } else {
-        y += related(ui, x, y, w);
+        y += watch_related_list(ui, x, y, w);
     }
     return y - top;
-}
-
-// On a TV the picture always fills the screen; the page slides over it.
-static void tv_page(Ui *ui, Page *p)
-{
-    Rect v = ui->view;
-    float off = area_begin(ui, &p->scroll, v, false), x = v.x + ui->pad, w = v.w - 2 * ui->pad;
-    float shade = CLAMP(off / (v.h * 0.7f), 0.f, 1.f);
-    int from = ui->n_hits;
-    player_draw(ui, v);
-    for (int i = from; i < ui->n_hits && ui->focus; i++)
-        if (ui->hits[i].id == ui->focus && p->scroll.target > 0)
-            scroll_to(&p->scroll, 0), ui_need(ui, 0);
-    if (shade > 0)
-        gfx_rect(ui->g, v, 0, with_alpha(ui->t->bg, 0.94f * shade));
-    float y = v.y + v.h + UX(24) - off, top = y;
-    if (controls_up(ui) && !ui->w.error && !ui->w.next_at) {
-        y += draw_box(ui, FONT_BOLD, TS_TITLE, (Rect){x, y, w, UX(120)}, ui->t->text, ui->w.video->v.title, 2, true) + UX(14);
-        y += actions(ui, x, y, w) + UX(20);
-        y += sections(ui, p, x, y, w);
-        // Once the focus is in the text, the text gets most of the screen.
-        for (int i = from; i < ui->n_hits; i++)
-            if (ui->hits[i].id == ui->focus && ui->hits[i].group == GROUP_PAGE && p->scroll.target < v.h * 0.72f)
-                scroll_to(&p->scroll, v.h * 0.72f), ui_need(ui, 0);
-    } else {
-        y += v.h;
-    }
-    area_end(ui, v.h + UX(24) + y - top + UX(48));
 }
 
 void watch_page(Ui *ui, Page *p)
@@ -287,7 +257,7 @@ void watch_page(Ui *ui, Page *p)
         return;
     }
     if (ui->tv) {
-        tv_page(ui, p);
+        tv_watch(ui, p);
         return;
     }
     Rect v = ui->view;
@@ -314,11 +284,11 @@ void watch_page(Ui *ui, Page *p)
     float left, right = top;
     if (beside) {
         left = y + details(ui, x, y, w);
-        right += related(ui, x + w + UX(32), top, side);
-        left += comments(ui, x, left, w, true);
+        right += watch_related_list(ui, x + w + UX(32), top, side);
+        left += watch_remarks(ui, x, left, w, true);
     } else {
         left = y + draw_box(ui, FONT_BOLD, TS_HEAD, (Rect){x, y, w, UX(120)}, ui->t->text, ui->w.video->v.title, 3, true) + UX(14);
-        left += actions(ui, x, left, w) + UX(18);
+        left += watch_actions(ui, x, left, w) + UX(18);
         left += sections(ui, p, x, left, w);
     }
     area_end(ui, fmaxf(left, right) - top + UX(56));

@@ -157,6 +157,7 @@ static void on_quit(PipeHost *h) { (void)h, atomic_store(&droid.quit, true), dro
 static int is_fullscreen(PipeHost *h) { return render_of(h)->fullscreen; }
 static void set_title(PipeHost *h, const char *s) { (void)h, java_text("title", s); }
 static void haptic(PipeHost *h, int kind) { (void)h, java_flag("buzz", kind == PIPE_HAPTIC_FIRM); }
+static void now_playing(PipeHost *h, const PipeNow *now) { (void)h, java_now(now); }
 static void set_clipboard(PipeHost *h, const char *s) { (void)h, java_text("copy", s); }
 
 // "de" out of the system's settings, without a detour through Java.
@@ -397,7 +398,8 @@ static void run(Render *r)
                       .set_fullscreen = set_fullscreen, .is_fullscreen = is_fullscreen, .text_input = text_input,
                       .set_clipboard = set_clipboard, .get_clipboard = get_clipboard, .open_url = open_url,
                       .keep_awake = keep_awake, .quit = on_quit,
-                      .native = {droid.vm, droid.activity, NULL, droid.assets}, .language = system_language(language), .haptic = haptic};
+                      .native = {droid.vm, droid.activity, NULL, droid.assets}, .language = system_language(language), .haptic = haptic,
+                      .now_playing = now_playing};
         r->core = hostcore_init(&h, &(HostCoreOptions){.bundled_core = core.p}, err, sizeof err);
     }
     if (r->core) {

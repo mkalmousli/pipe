@@ -147,14 +147,15 @@ bool xw_step(XWorker *w, bool (*line)(void *, XWorker *, const J *), void *ctx)
 
 void xw_request(XWorker *w, u64 id, XKind kind, bool full, Str query, int offset)
 {
-    static const char *const op[] = {"search", "list", "resolve", "comments", "related", "suggest", "extra"};
+    static const char *const op[] = {"search", "list", "resolve", "comments", "related", "suggest", "extra", "songs", "radio"};
     Buf *b = &w->out;
     buf_fmt(b, "{\"id\":%llu,\"op\":\"%s\"", (unsigned long long)id, op[kind]);
-    if (kind >= X_RELATED) {
-        buf_fmt(b, ",\"%s\":", kind == X_RELATED ? "url" : kind == X_EXTRA ? "what" : "lang");
+    bool near = kind == X_RELATED || kind == X_RADIO;
+    if (near || kind == X_SUGGEST || kind == X_EXTRA) {
+        buf_fmt(b, ",\"%s\":", near ? "url" : kind == X_EXTRA ? "what" : "lang");
         buf_json_str(b, str_cut(&query, '\t'));
     }
-    buf_fmt(b, ",\"%s\":", kind == X_SEARCH || kind == X_SUGGEST ? "q" : kind == X_RELATED ? "title" : "url");
+    buf_fmt(b, ",\"%s\":", kind == X_SEARCH || kind == X_SONGS || kind == X_SUGGEST ? "q" : near ? "title" : "url");
     buf_json_str(b, query);
     if (kind == X_RESOLVE)
         buf_fmt(b, ",\"stage\":\"%s\"}\n", full ? "full" : "quick");

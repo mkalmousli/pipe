@@ -8,7 +8,8 @@
 
 // Main.java and Screen.java repeat these numbers.
 _Static_assert(PIPE_KEY_BACK == 264 && PIPE_KEY_PLAY_PAUSE == 266 && PIPE_KEY_FORWARD == 273 && PIPE_EV_POINTER_DOWN == 4 &&
-               PIPE_EV_WHEEL == 8 && PIPE_FORM_TOUCH == 1 && PIPE_FORM_TV == 2 && PIPE_EV_BACK_MOVE == 14 && PIPE_EV_BACK_CANCEL == 15, "numbers in Java");
+               PIPE_EV_WHEEL == 8 && PIPE_FORM_TOUCH == 1 && PIPE_FORM_TV == 2 && PIPE_EV_BACK_MOVE == 14 && PIPE_EV_BACK_CANCEL == 15 &&
+               PIPE_KEY_SHUFFLE == 276 && PIPE_KEY_CLOSE == 277 && PIPE_NOW_PLAYING == 1 && PIPE_NOW_SHUFFLE == 16, "numbers in Java");
 
 static jclass main_class;            // app.pipe.Main, global reference
 static _Thread_local JNIEnv *render_env;
@@ -72,6 +73,31 @@ void java_text(const char *name, const char *utf8)
     failed(e);
     if (s) (*e)->DeleteLocalRef(e, s);   // this thread never returns to Java, so nothing cleans up for it
     free(wide);
+}
+
+static jstring to_java(JNIEnv *e, const char *utf8)
+{
+    size_t n;
+    u16 *wide = utf16_from(str(utf8 ? utf8 : ""), &n);
+    jstring s = n <= INT32_MAX ? (*e)->NewString(e, wide, (jsize)n) : NULL;
+    free(wide);
+    return s;
+}
+
+void java_now(const PipeNow *now)
+{
+    static const PipeNow nothing;
+    const PipeNow *p = now ? now : &nothing;
+    JNIEnv *e = render_env;
+    jmethodID m = method(e, "now", "(ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JJFI)V");
+    jstring title = to_java(e, p->title), artist = to_java(e, p->artist), picture = to_java(e, p->picture);
+    if (m && title && artist && picture)
+        (*e)->CallStaticVoidMethod(e, main_class, m, (jboolean)(now != NULL), title, artist, picture, (jlong)(p->position_us / 1000),
+                                   (jlong)(p->duration_us / 1000), (jdouble)p->rate, (jint)p->flags);
+    failed(e);
+    jstring all[] = {title, artist, picture};
+    for (int i = 0; i < COUNT(all); i++)
+        if (all[i]) (*e)->DeleteLocalRef(e, all[i]);
 }
 
 char *java_clipboard(void)
@@ -232,6 +258,12 @@ static void nTap(JNIEnv *e, jclass c, jint key)
     push_key(key, 0, false);
 }
 
+static void nSeek(JNIEnv *e, jclass c, jfloat seconds)
+{
+    (void)e, (void)c;
+    if (seconds >= 0) push((PipeEvent){.type = PIPE_EV_SEEK, .x = seconds});
+}
+
 static void nPointer(JNIEnv *e, jclass c, jint type, jint pointer, jint button, jboolean touch, jfloat x, jfloat y,
                      jfloat dx, jfloat dy)
 {
@@ -281,6 +313,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *unused)
         {"nFocus", "(Z)V", (void *)nFocus},
         {"nKey", "(ZIIIII)Z", (void *)nKey},
         {"nTap", "(I)V", (void *)nTap},
+        {"nSeek", "(F)V", (void *)nSeek},
         {"nPointer", "(IIIZFFFF)V", (void *)nPointer},
         {"nBack", "(IF)V", (void *)nBack},
         {"nType", "(Ljava/lang/String;Ljava/lang/String;)V", (void *)nType},

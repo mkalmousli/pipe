@@ -1,35 +1,7 @@
 // A phone in the hand: every gesture on the whole core with invented videos, how motion ends, what a touch in the
 // middle of it does, and that nothing is drawn once everything rests. PICTURES=1 leaves pictures of the motion.
 #define UI_SIZE W = 720, H = 1520
-#include "ui_harness.h"
-
-static void *c;
-static Ui *ui(void) { return ui_of(c); }
-static bool pictures;
-
-static void picture(const char *name)
-{
-    if (!pictures)
-        return;
-    u8 *p = grab();
-    char path[80];
-    snprintf(path, sizeof path, "%s.ppm", name);
-    dump(path, p);
-    free(p);
-}
-
-// One frame of a screen, however long this machine takes for it: speeds must not depend on that.
-static void beat(const PipeEvent *e, int n)
-{
-    now += 16666667;
-    frame_at(c, e, n);
-}
-
-static void finger(int type, float x, float y)
-{
-    PipeEvent e = {.type = (u32)type, .touch = 1, .x = x, .y = y};
-    beat(&e, 1);
-}
+#include "touch_harness.h"
 
 // Moves from one place to the other in n frames; `let_go` ends it at that speed.
 static void drag(float x0, float y0, float x1, float y1, int n, bool let_go)
@@ -41,12 +13,6 @@ static void drag(float x0, float y0, float x1, float y1, int n, bool let_go)
         finger(PIPE_EV_POINTER_UP, x1, y1);
 }
 
-static void tap(float x, float y)
-{
-    finger(PIPE_EV_POINTER_DOWN, x, y);
-    finger(PIPE_EV_POINTER_UP, x, y);
-}
-
 static void rested(const char *what)
 {
     if (!motion_rests(ui()))
@@ -55,7 +21,6 @@ static void rested(const char *what)
     assert(motion_rests(ui()));
 }
 
-static PageKind top_kind(void) { return page_top(ui())->kind; }
 
 static void video(void)
 {
@@ -363,27 +328,7 @@ static void rest(void)
 
 int main(void)
 {
-    char data[] = "ui-data-XXXXXX", cache[] = "ui-cache-XXXXXX";
-    assert(mkdtemp(data) && mkdtemp(cache));
-    Arena a = {0};
-    char here[1024];
-    assert(getcwd(here, sizeof here));
-    host.data_dir = arena_fmt(&a, "%s/%s", here, data);
-    host.cache_dir = arena_fmt(&a, "%s/%s", here, cache);
-    pictures = getenv("PICTURES") != NULL;
-    form = PIPE_FORM_TOUCH;
-    ui_scale = 2;
-    open_gl();
-    core = pipe_core_entry(PIPE_ABI);
-    c = start(NULL);
-    core->adopt(c, NULL);
-    settle(c, 300);
-    ui()->store.topics = 5;
-    feed_restart(ui());
-    settle(c, 2500);
-    drop_live(ui());
-    settle(c, 100);
-    assert(ui()->store.feed.n > 0);
+    begin();
     picture("home");
     video();
     picture_gestures();
@@ -400,11 +345,6 @@ int main(void)
     c = swap_but(c, "phone", (Rect){0, 870, 720, 530});   // thumbnails that were seen larger before
     nonsense();
     rest();
-    core->destroy(c);
-    stop_old();
-    dir_remove(host.data_dir);
-    dir_remove(host.cache_dir);
-    arena_free(&a);
-    puts("ok");
+    end();
     return 0;
 }

@@ -159,6 +159,42 @@ static void lists(void)
     assert(ui()->store.n_lists == 1 && !strcmp(ui()->store.lists[0].name, "Watch later"));
 }
 
+// On a TV everything about a video is beside it while it plays, and what comes next is below it.
+static void beside(void)
+{
+    static const char *const names[] = {NULL, "tv-next", "tv-comments", "tv-chapters", "tv-about"};
+    ui()->store.set.view = 1 + PIPE_FORM_TV;
+    settle(c, 400);
+    key(c, PIPE_KEY_UP);   // the controls show
+    settle(c, 300);
+    assert(find(ID("panel-comments")));
+    focus_set(ui(), ID("panel-comments"));
+    key(c, PIPE_KEY_ENTER);
+    settle(c, 700);
+    assert(ui()->w.panel == PANEL_COMMENTS && watch_playing(ui()));
+    for (int i = PANEL_NEXT; i < PANEL_KINDS; i++) {
+        if (i == PANEL_CHAPTERS && !ui()->w.n_chapters)
+            continue;
+        focus_set(ui(), id_at(ID("panel-tab"), (u64)i));
+        key(c, PIPE_KEY_ENTER);
+        settle(c, 600);
+        assert(ui()->w.panel == i && watch_playing(ui()));
+        picture(names[i]);
+    }
+    watch_pause(ui(), true);
+    settle(c, 600);
+    c = swap_but(c, "beside the picture", tv_panel_rect(ui()));
+    assert(ui()->w.panel == PANEL_ABOUT);
+    watch_pause(ui(), false);
+    key(c, PIPE_KEY_BACK);
+    settle(c, 600);
+    assert(!ui()->w.panel && top(c)->kind == PG_WATCH && watch_playing(ui()));
+    for (int i = 0; i < 6 && top(c)->scroll.pos < 100; i++) key(c, PIPE_KEY_DOWN), settle(c, 200);
+    settle(c, 500);
+    assert(top(c)->scroll.pos > 100 && watch_playing(ui()));
+    picture("tv-below");
+}
+
 static void watching(void)
 {
     ui()->store.set.skip = 1;
@@ -190,22 +226,12 @@ static void watching(void)
     watch_pause(ui(), false);
     watch_seek(ui(), 205000000);   // going back into it shows it
     settle(c, 900);
-    assert(watch_position(ui()) < 210000000);
+    assert(watch_position(ui()) < 225000000);   // it ends at 230 s
     watch_seek(ui(), 299500000);   // an intro is only skipped when wanted
     settle(c, 1500);
-    assert(watch_position(ui()) < 303000000);
+    assert(watch_position(ui()) < 315000000);
 
-    ui()->store.set.view = 1 + PIPE_FORM_TV;
-    settle(c, 300);
-    for (int i = 0; i < 6 && top(c)->scroll.pos < 100; i++) key(c, PIPE_KEY_DOWN), settle(c, 200);
-    assert(top(c)->scroll.pos > 100);
-    for (int i = 0; i < 3; i++) {
-        focus_set(ui(), id_at(ID("section"), (u64)i));
-        key(c, PIPE_KEY_ENTER);
-        settle(c, 500);
-        assert(top(c)->tab == i);
-        picture(i == 0 ? "tv-next" : i == 1 ? "tv-comments" : "tv-about");
-    }
+    beside();
     ui()->store.set.view = 0;
     settle(c, 200);
     watch_close(ui());

@@ -183,7 +183,7 @@ static void add(EventQueue *q, PipeEvent e)
             return;
         }
         break;
-    case PIPE_EV_KEY_DOWN: case PIPE_EV_KEY_UP: q->urgent = true; break;
+    case PIPE_EV_KEY_DOWN: case PIPE_EV_KEY_UP: case PIPE_EV_SEEK: q->urgent = true; break;
     default: break;
     }
     // Full: refuse new things, but never the end of something the core has already seen begin.

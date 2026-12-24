@@ -328,6 +328,8 @@ void sound_seek(Sound *s, i64 us, u32 gen)
 void sound_run(Sound *s, bool run)
 {
     pthread_mutex_lock(&s->lock);
+    if (run && !s->run)
+        s->starving = false;          // that was before the pause; the device may take a while to ask again
     s->run = run;
     u64 now = now_ns();
     s->idle_since = run ? 0 : s->idle_since ? s->idle_since : now;
@@ -364,12 +366,14 @@ void sound_set_start(Sound *s, i64 us)
     pthread_mutex_unlock(&s->lock);
 }
 
+// Ready means that there is enough for the first gulp of a device: phones take 120 ms and more at once.
+// While it runs, less is no reason to stop; only running dry is, and `starving` tells that.
 SoundInfo sound_info(Sound *s)
 {
     pthread_mutex_lock(&s->lock);
     int fill = (int)(s->written - s->taken);
     bool seen = s->gen == s->seen_gen && s->ring_rate;
-    SoundInfo i = {.ready = seen && (s->drained || fill >= s->ring_rate / 10), .starving = s->starving && !s->drained,
+    SoundInfo i = {.ready = seen && (s->drained || s->run || fill >= MIN(s->ring_rate / 4, RING_FRAMES / 2)), .starving = s->starving && !s->drained,
                    .silent_end = seen && s->drained && !fill, .reseek = s->reseek, .failed = s->failed, .underruns = s->underruns,
                    .end_us = s->tail_known ? (i64)s->tail_us : INT64_MIN};
     scopy(i.codec, sizeof i.codec, s->has_source ? s->codec_name : "");
