@@ -47,7 +47,7 @@ static const Hit *find(u64 id)
     return NULL;
 }
 
-static void tap_on(u64 id)
+__attribute__((unused)) static void tap_on(u64 id)
 {
     const Hit *h = find(id);
     assert(h);

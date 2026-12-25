@@ -150,7 +150,7 @@ float meta_line(Ui *ui, float size, float x, float y, float w, Color c, const XV
     if (v->views >= 0) {
         if (v->live) {   // so many are watching right now
             float d = UX(7);
-            gfx_rect(ui->g, (Rect){x, cy - d / 2, d, d}, d / 2, ui->t->danger);
+            gfx_rect(ui->g, (Rect){x, cy - d / 2, d, d}, d / 2, ui->t->accent);
             x += d + UX(6);
         }
         draw_icon(ui, IC_EYE, x + ic / 2, cy, ic, c);
