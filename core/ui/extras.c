@@ -5,9 +5,10 @@
 
 #define SEC_NS UINT64_C(1000000000)
 
+static const int waits[RETRIES] = {3, 8, 20, 45};
+
 bool retry_due(Ui *ui, Retry *r, XError e)
 {
-    static const int waits[] = {3, 8, 20, 45};
     if (e != XE_OFFLINE && e != XE_BROKEN)
         return false;
     if (ui->now - r->last > 120 * SEC_NS)
@@ -26,12 +27,9 @@ bool retry_due(Ui *ui, Retry *r, XError e)
     return true;
 }
 
-Str retry_text(Ui *ui, const Retry *r)
+float retry_left(const Ui *ui, const Retry *r)
 {
-    if (r->at <= ui->now)
-        return S("");
-    Str left = str(arena_fmt(&ui->frame, "%d", (int)((r->at - ui->now) / SEC_NS) + 1));
-    return str(arena_fmt(&ui->frame, "%s  ·  %d / 4", fmt_fill(ui, T(T_RETRY_IN), left).p, r->n + 1));
+    return r->at <= ui->now || r->n >= RETRIES ? 0 : fminf(1, (float)((double)(r->at - ui->now) / ((double)waits[r->n] * 1e9)));
 }
 
 void watch_extra_ask(Ui *ui)
@@ -50,8 +48,8 @@ void watch_extra_take(Ui *ui, const XResult *r)
     w->n_skips = 0;
     for (int i = 0; i < r->n_skips && w->n_skips < MAX_SKIPS; i++)
         w->skips[w->n_skips++] = (Skip){r->skips[i].from_ms * 1000, r->skips[i].to_ms * 1000, r->skips[i].level, false};
-    w->likes = r->likes;
-    w->dislikes = r->dislikes;
+    w->likes = r->error ? -1 : r->likes;
+    w->dislikes = r->error ? -1 : r->dislikes;
 }
 
 // Each part is jumped over once: who goes back into it wants to see it.
@@ -94,57 +92,4 @@ void watch_loading(Ui *ui)
         Settings *s = &ui->store.set;
         s->load_ms = CLAMP((s->load_ms * 3 + ms) / 4, 300, 20000);
     }
-}
-
-void loading_note(Ui *ui, Rect r)
-{
-    Watch *w = &ui->w;
-    bool waits = !w->error && (!w->player.ops || w->ps.status == PIPE_PLAYER_OPENING || w->ps.status == PIPE_PLAYER_BUFFERING);
-    float v = anim(ui, ID("loading"), waits ? 1 : 0, 400);
-    if (v < 0.5f || !waits)
-        return;
-    TextId stage = !w->player.ops ? T_STAGE_FIND : w->ps.status == PIPE_PLAYER_OPENING ? T_STAGE_OPEN : T_STAGE_BUFFER;
-    Str s = T(stage);
-    float part = 0;
-    if (!w->begun && w->opened_at) {
-        float gone = (float)((ui->now - w->opened_at) / 1000000), all = (float)ui->store.set.load_ms;
-        part = gone < all ? 0.9f * gone / all : 1 - 0.1f * all / gone;   // slows down instead of lying
-        if (gone < all)
-            s = str(arena_fmt(&ui->frame, "%s  ·  %s", s.p, fmt_fill(ui, T(T_ABOUT_SECONDS),
-                                                                     str(arena_fmt(&ui->frame, "%d", (int)((all - gone) / 1000) + 1))).p));
-    } else if (w->player.ops) {
-        i64 ahead = MAX(w->ps.buffered_us - w->ps.position_us, 0);
-        part = fminf(1, (float)ahead / 3e6f);
-        s = str(arena_fmt(&ui->frame, "%s  ·  %d %%", s.p, (int)(part * 100)));
-    }
-    float tw = text_w(ui, FONT_BOLD, TS_LABEL, s), bw = fmaxf(tw, UX(160)), x = r.x + (r.w - bw) / 2;
-    float y = r.y + r.h / 2 + UX(touch_ui(ui) ? 44 : 10), a = (v - 0.5f) * 2;
-    set_alpha(ui, a);
-    gfx_rect(ui->g, (Rect){x - UX(16), y, bw + UX(32), UX(46)}, UX(12), 0x0a0c0dc0);
-    draw_text_mid(ui, FONT_BOLD, TS_LABEL, (Rect){x, y + UX(6), bw, UX(22)}, 0xffffffff, s);
-    gfx_rect(ui->g, (Rect){x, y + UX(34), bw, UX(4)}, UX(2), 0xffffff30);
-    gfx_rect(ui->g, (Rect){x, y + UX(34), bw * part, UX(4)}, UX(2), ui->t->accent);
-    set_alpha(ui, 1);
-    ui_need(ui, SEC_NS / 15);
-}
-
-// The home page while its sources answer.
-float sources_note(Ui *ui, float x, float y, float w)
-{
-    const Feed *f = &ui->feed;
-    int here = 0;
-    for (int i = 0; i < f->n; i++)
-        here += !f->src[i].ticket;
-    float v = anim(ui, ID("sources"), f->n && here < f->n ? 1 : 0, 300);
-    if (v <= 0)
-        return 0;
-    float part = anim(ui, ID("sources-part"), (float)here / (float)MAX(f->n, 1), 300), th = text_h(ui, FONT_REGULAR, TS_SMALL);
-    set_alpha(ui, v);
-    draw_line(ui, FONT_REGULAR, TS_SMALL, x, y, w, ui->t->text2,
-              fmt_fill(ui, T(T_SOURCES), str(arena_fmt(&ui->frame, "%d / %d", here, f->n))));
-    float bw = fminf(w, UX(260));
-    gfx_rect(ui->g, (Rect){x, y + th + UX(6), bw, UX(4)}, UX(2), ui->t->raised);
-    gfx_rect(ui->g, (Rect){x, y + th + UX(6), bw * part, UX(4)}, UX(2), ui->t->accent);
-    set_alpha(ui, 1);
-    return (th + UX(26)) * v;
 }

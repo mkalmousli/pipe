@@ -103,14 +103,18 @@ bool toggle_row(Ui *ui, u64 id, Rect r, TextId title, TextId text, bool on)
     return st & CLICKED;
 }
 
-// Placeholders breathe slowly; they ask for frames only while they are in sight.
+// A light runs over the placeholders from corner to corner. They ask for frames only while they are in sight.
 void skeleton(Ui *ui, Rect r, float radius)
 {
     if (!visible(ui, r))
         return;
-    float t = (float)(ui->now / 1000000 % 1600) / 1600;
-    float wave = 0.5f + 0.5f * cosf(6.2831853f * (t - r.x / fmaxf(ui->W, 1) * 0.35f));
-    gfx_rect(ui->g, r, radius, mix_color(ui->t->skeleton, ui->t->raised, 0.55f * wave));
+    float t = (float)(ui->now / 1000000 % 1800) / 1800, far = ui->W + ui->H, at = (r.x + r.w / 2 + r.y) / far;
+    Color c[2];
+    for (int i = 0; i < 2; i++) {   // its upper and its lower edge
+        float wave = 0.5f + 0.5f * cosf(6.2831853f * (t - at - (float)i * r.h / far));
+        c[i] = mix_color(ui->t->skeleton, ui->t->raised, wave * wave * wave);
+    }
+    gfx_gradient(ui->g, r, radius, c[0], c[1]);
     ui_need(ui, 32000000);
 }
 
@@ -135,38 +139,67 @@ void avatar(Ui *ui, float cx, float cy, float r, Str name)
     draw_text(ui, FONT_BOLD, size, cx - w / 2, cy - h / 2, 0xffffffff, (Str){out, n});
 }
 
-bool message(Ui *ui, Rect r, Icon ic, Str title, Str text, bool retry)
+// Wraps between words and puts every line in the middle. Returns the height.
+static float centred(Ui *ui, Rect r, Color c, Str s, int lines, bool draw)
 {
-    float w = fminf(r.w, UX(420)), x = r.x + (r.w - w) / 2, lh = text_h(ui, FONT_BOLD, TS_HEAD);
-    float th = draw_box(ui, FONT_REGULAR, TS_BODY, (Rect){x, 0, w, UX(200)}, 0, text, 4, false);
-    float all = UX(64) + UX(16) + lh + UX(6) + th + (retry ? UX(64) : 0);
-    float y = r.y + fmaxf(0, (r.h - all) * 0.42f), d = UX(64);
-    gfx_rect(ui->g, (Rect){x + (w - d) / 2, y, d, d}, d / 2, ui->t->raised);
-    draw_icon(ui, ic, x + w / 2, y + d / 2, UX(28), ui->t->accent_text);
-    y += d + UX(16);
+    float y = r.y, lh = text_h(ui, FONT_REGULAR, TS_BODY) * 1.15f;
+    for (int i = 0; i < lines && s.n; i++, y += lh) {
+        size_t cut = s.n;
+        for (size_t at = 0; i + 1 < lines && at <= s.n; at++) {
+            if (at < s.n && s.p[at] != ' ' && s.p[at] != '\n')
+                continue;
+            if (at && text_w(ui, FONT_REGULAR, TS_BODY, (Str){s.p, at}) > r.w && cut < s.n)
+                break;
+            cut = at;
+            if (at < s.n && s.p[at] == '\n')
+                break;
+        }
+        if (draw)
+            draw_text_mid(ui, FONT_REGULAR, TS_BODY, (Rect){r.x, y, r.w, lh}, c, (Str){s.p, cut});
+        s = str_trim((Str){s.p + cut, s.n - cut});
+    }
+    return y - r.y;
+}
+
+// again: NULL for something that is not tried again by itself.
+static bool say(Ui *ui, Rect r, Icon ic, Str title, Str text, int lines, bool retry, const Retry *again)
+{
+    float w = fminf(r.w - UX(16), UX(420)), x = r.x + (r.w - w) / 2, cx = x + w / 2, lh = text_h(ui, FONT_BOLD, TS_HEAD);
+    float th = centred(ui, (Rect){x, 0, w, 0}, 0, text, lines, false);
+    bool tries = again && (again->n || again->at > ui->now), sign = r.h > UX(280);   // on a small picture the words must do
+    float d = UX(68), top = sign ? d + UX(52) : 0;
+    float all = top + lh + UX(6) + th + (retry ? UX(18 + 76) + (tries ? UX(16) : 0) : 0);
+    float y = r.y + fmaxf(0, (r.h - all) * (sign ? 0.42f : 0.5f));
+    if (sign) {
+        float cy = y + d / 2 + UX(16);
+        for (int i = 3; i > 0; i--) {   // waves around it, the outer ones fainter
+            float o = d / 2 + UX(13) * (float)i;
+            gfx_rect(ui->g, (Rect){cx - o, cy - o, 2 * o, 2 * o}, o, with_alpha(ui->t->accent, 0.045f));
+        }
+        gfx_rect(ui->g, (Rect){cx - d / 2, cy - d / 2, d, d}, d / 2, ui->t->raised);
+        draw_icon(ui, ic, cx, cy, UX(30), ui->t->accent_text);
+        y += top;
+    }
     draw_text_mid(ui, FONT_BOLD, TS_HEAD, (Rect){x, y, w, lh}, ui->t->text, title);
     y += lh + UX(6);
-    float one = text_w(ui, FONT_REGULAR, TS_BODY, text);
-    if (one <= w)
-        draw_text_mid(ui, FONT_REGULAR, TS_BODY, (Rect){x, y, w, th}, ui->t->text2, text);
-    else
-        draw_box(ui, FONT_REGULAR, TS_BODY, (Rect){x, y, w, UX(200)}, ui->t->text2, text, 4, true);
+    centred(ui, (Rect){x, y, w, 0}, ui->t->text2, text, lines, true);
     if (!retry)
         return false;
-    y += th + UX(20);
-    float bw = button_w(ui, IC_REFRESH, T(T_RETRY));
-    return button(ui, ID("retry"), (Rect){x + (w - bw) / 2, y, bw, UX(44)}, IC_REFRESH, T(T_RETRY), BTN_FILLED, HIT_FIRST);
+    y += th + UX(18 + 38);
+    if (tries)
+        retry_dots(ui, cx, y + UX(50), again);
+    return retry_button(ui, cx, y, again);
 }
+
+bool message(Ui *ui, Rect r, Icon ic, Str title, Str text, bool retry) { return say(ui, r, ic, title, text, 4, retry, NULL); }
 
 bool failure(Ui *ui, Rect r, XError e, const char *detail, Retry *again)
 {
     TextId title, text;
     ui_error_text(e, &title, &text);
     bool due = retry_due(ui, again, e);
-    Str soon = retry_text(ui, again), say = detail && detail[0] && e != XE_OFFLINE ? str(detail) : T(text);
-    if (soon.n)
-        say = str(arena_fmt(&ui->frame, "%s\n%s", say.p, soon.p));
-    if (message(ui, r, e == XE_OFFLINE ? IC_GLOBE : IC_ALERT, T(title), say, true)) {
+    Str why = detail && detail[0] && e != XE_OFFLINE ? str(detail) : T(text);
+    if (say(ui, r, e == XE_OFFLINE ? IC_GLOBE : IC_ALERT, T(title), why, 2, true, again)) {
         *again = (Retry){0};
         return true;
     }

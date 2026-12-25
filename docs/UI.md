@@ -11,6 +11,7 @@ frame, it is drawn again between them. Nothing moving means no frame: `ui_need(u
 | focus.c, scroll.c, anim.c | arithmetic only: spatial focus, scroll physics, small motions |
 | motion.c, gesture.c | springs, how pages are put together while they move, what fingers mean |
 | draw.c, icons.c, widgets.c, cards.c, menu.c, shell.c, field.c, format.c | what screens are made of |
+| ring.c, notes.c | rings (progress, busy, countdown); loader, toast icons, eye and clock line, votes bar |
 | screen_*.c, feed.c | home (feed mixed on the device), search, lists and library, settings, video page |
 | watch.c, watch_act.c, player_view.c, player_controls.c, captions*.c | the open video |
 | tv_keyboard.c, complete.c | the letters of a TV, and guesses at what is being typed |
@@ -94,8 +95,9 @@ the last word is unfinished.
 ## Below a video
 Phones and TVs show one section at a time, `Page.tab`: up next, comments, about. On the desktop everything is in sight. A
 comment that names a moment leads there. `extras.c` holds what makes watching smoother: `watch_skip` jumps over a part once,
-so going back into it shows it; `retry_due` tries again after 3, 8, 20 and 45 s; `loading_note` tells the stage and the time
-the last videos needed (`Settings.load_ms`).
+so going back into it shows it; `retry_due` tries again after 3, 8, 20 and 45 s; `loading_note` (notes.c) fills a ring by the
+time the last videos needed (`Settings.load_ms`) and lights an icon per stage. A toast gets its icon from its text
+(`sign_of`), so a swap needs nothing new.
 
 ## Queue, notification, audio only
 - `queue.c` owns the order: `store.queue` waits, `store.played` lies behind. `watch_prev`, `watch_next` and `watch_play_next`

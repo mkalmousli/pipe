@@ -30,6 +30,8 @@ void gfx_border(Gfx *g, Rect r, float radius, float width, Color c);
 void gfx_gradient(Gfx *g, Rect r, float radius, Color top, Color bottom);
 void gfx_shadow(Gfx *g, Rect r, float radius, float blur, Color c);
 void gfx_line(Gfx *g, float x0, float y0, float x1, float y1, float width, Color c);
+// Part of a ring with round ends. Angles in turns, clockwise from the top; the colour runs from `tail` to `head`.
+void gfx_arc(Gfx *g, float cx, float cy, float radius, float width, float from, float to, Color tail, Color head);
 void gfx_triangle(Gfx *g, const float xy[6], Color c);
 void gfx_video(Gfx *g, Rect r, float radius, const PipeTexture *t);
 

@@ -48,6 +48,7 @@ float watch_actions(Ui *ui, float x, float y, float w)
         const struct { Icon icon; i64 n; } votes[] = {{IC_LIKE, k->likes}, {IC_DISLIKE, k->dislikes}};
         if (!beside && lx + UX(150) > x + w)
             lx = x, cy = y + h + UX(24);
+        float from = lx;
         for (int i = 0; i < 2; i++) {
             if (votes[i].n < 0)
                 continue;
@@ -55,7 +56,8 @@ float watch_actions(Ui *ui, float x, float y, float w)
             lx += UX(28);
             lx += draw_text(ui, FONT_BOLD, TS_LABEL, lx, cy - text_h(ui, FONT_BOLD, TS_LABEL) / 2, ui->t->text, fmt_count(ui, votes[i].n)) + UX(18);
         }
-        y = fmaxf(y, cy + UX(14) - h);
+        votes_bar(ui, (Rect){from, cy + UX(15), lx - UX(18) - from, UX(4)}, k->likes, k->dislikes);
+        y = fmaxf(y, cy + UX(20) - h);
     }
     return y + h - top;
 }
@@ -63,20 +65,22 @@ float watch_actions(Ui *ui, float x, float y, float w)
 float watch_about(Ui *ui, float x, float y, float w)
 {
     Watch *k = &ui->w;
-    Str text = str(k->description), meta = fmt_meta(ui, &k->video->v);
-    float m = UX(16), mh = meta.n ? text_h(ui, FONT_BOLD, TS_LABEL) + UX(6) : 0;
+    Str text = str(k->description);
+    bool meta = has_meta(ui, &k->video->v);
+    float m = UX(16), mh = meta ? text_h(ui, FONT_BOLD, TS_LABEL) + UX(6) : 0;
     int lines = k->description_open ? 400 : 3;
     Rect body = {x + m, y + m + mh, w - 2 * m, UX(16000)};
     float th = text.n ? draw_box(ui, FONT_REGULAR, TS_LABEL, body, 0, text, lines, false) : 0;
     bool more = k->description_open || (text.n && draw_box(ui, FONT_REGULAR, TS_LABEL, body, 0, text, 4, false) > th + 1);
     float bh = more ? text_h(ui, FONT_BOLD, TS_SMALL) + UX(8) : 0;
     Rect r = {x, y, w, m * 2 + mh + th + bh};
-    if (!text.n && !meta.n)
+    if (!text.n && !meta)
         return 0;
     u32 st = more ? hit(ui, ID("description"), r, HIT_FOCUS) : 0;
     float up = anim(ui, ID("description"), st & (HOT | HELD) ? 1 : 0, 120);
     gfx_rect(ui->g, r, UX(RADIUS_CARD), mix_color(ui->t->surface, ui->t->raised, up * 0.6f));
-    draw_line(ui, FONT_BOLD, TS_LABEL, x + m, y + m, w - 2 * m, ui->t->text, meta);
+    if (meta)
+        meta_line(ui, TS_LABEL, x + m, y + m, w - 2 * m, ui->t->text, &k->video->v);
     if (text.n)
         draw_box(ui, FONT_REGULAR, TS_LABEL, body, ui->t->text2, text, lines, true);
     if (more)

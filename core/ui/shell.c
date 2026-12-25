@@ -150,15 +150,8 @@ static void toast(Ui *ui)
         ui_need(ui, ui->toast_until - ui->now);
     if (v <= 0)
         return;
-    Str s = str(ui->toast);
-    float w = fminf(text_w(ui, FONT_BOLD, TS_LABEL, s) + UX(40), ui->W - UX(32)), h = UX(44);
-    float y = ui->H - (ui->immersive ? UX(112) : bar_h(ui) + UX(24)) - h * v - (ui->w.video && !ui->immersive && !ui->wide ? UX(64) : 0);
-    Rect r = {roundf((ui->W - w) / 2), roundf(y), w, h};
-    set_alpha(ui, v);
-    gfx_shadow(ui->g, r, h / 2, UX(16), ui->t->shadow);
-    gfx_rect(ui->g, r, h / 2, ui->t->text);
-    draw_text_mid(ui, FONT_BOLD, TS_LABEL, inset(r, UX(16), 0), ui->t->bg, s);
-    set_alpha(ui, 1);
+    float low = (ui->immersive ? UX(112) : bar_h(ui) + UX(24)) + (ui->w.video && !ui->immersive && !ui->wide ? UX(64) : 0);
+    toast_draw(ui, (Rect){0, 0, ui->W, ui->H - low}, v);
 }
 
 void shell_top(Ui *ui)

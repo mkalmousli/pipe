@@ -14,7 +14,8 @@ bool controls_up(const Ui *ui)
            w->error || w->next_at || w->ps.status == PIPE_PLAYER_ENDED;
 }
 
-void player_picture(Ui *ui, Rect r, float radius)
+// `sign`: with a small ring while it loads; the large player has one of its own.
+static void picture(Ui *ui, Rect r, float radius, bool sign)
 {
     Watch *w = &ui->w;
     PipeTexture t = {.size = sizeof t};
@@ -42,14 +43,15 @@ void player_picture(Ui *ui, Rect r, float radius)
         ui_need(ui, w->ps.fps > 0 ? UINT64_C(250000000) / (u64)w->ps.fps : 0);
     bool waiting = !w->error && (!w->player.ops || w->ps.status == PIPE_PLAYER_OPENING || w->ps.status == PIPE_PLAYER_BUFFERING);
     float v = anim(ui, ID("waiting"), waiting ? 1 : 0, 500);
-    if (v > 0.3f) {   // a light running along the lower edge, no spinner
-        float at = (float)(ui->now / 1000000 % 1400) / 1400, part = r.w * 0.28f, x = r.x - part + (r.w + part) * smooth(at);
-        clip_push(ui, r);
-        gfx_rect(ui->g, (Rect){x, r.y + r.h - UX(3), part, UX(3)}, UX(1.5f), with_alpha(ui->t->accent, v));
-        clip_pop(ui);
-        ui_need(ui, 0);
+    if (sign && v > 0.4f) {
+        float before = ui->alpha;
+        set_alpha(ui, before * (v - 0.4f) / 0.6f);
+        waiting_ring(ui, r);
+        set_alpha(ui, before);
     }
 }
+
+void player_picture(Ui *ui, Rect r, float radius) { picture(ui, r, radius, true); }
 
 void captions_draw(Ui *ui, Rect r, float bottom)
 {
@@ -149,14 +151,17 @@ static void next_card(Ui *ui, Rect r)
     if (!w->next_at || !it)
         return;
     gfx_rect(ui->g, r, 0, 0x000000a8);
-    float cw = fminf(r.w - UX(32), UX(420)), x = r.x + (r.w - cw) / 2, th = text_h(ui, FONT_BOLD, TS_HEAD);
-    float y = r.y + (r.h - th * 2 - UX(96)) / 2;
-    i64 left = (i64)((w->next_at - ui->now) / 1000000000) + 1;
-    draw_text_mid(ui, FONT_BOLD, TS_SMALL, (Rect){x, y, cw, th}, 0xffffffb0,
-                  str(arena_fmt(&ui->frame, "%s  ·  %lld", ui_text(T_UP_NEXT), (long long)left)));
-    draw_text_mid(ui, FONT_BOLD, TS_HEAD, (Rect){x, y + th + UX(4), cw, th}, 0xffffffff, it->v.title);
-    float a = button_w(ui, IC_PLAY, T(T_PLAY_NOW)), b = button_w(ui, -1, T(T_CANCEL)), bx = x + (cw - a - b - UX(12)) / 2;
-    y += 2 * th + UX(24);
+    float all = fminf(r.w - UX(32), UX(600)), pw = roundf(fminf(all * 0.42f, (r.h - UX(90)) * 16 / 9)), ph = roundf(pw * 9 / 16);
+    float x = r.x + (r.w - all) / 2, y = r.y + (r.h - ph - UX(60)) / 2, tx = x + pw + UX(16), tw = all - pw - UX(16);
+    float part = CLAMP((float)((double)(w->next_at - MIN(ui->now, w->next_at)) / 6e9), 0.f, 1.f);
+    card_picture(ui, (Rect){x, y, pw, ph}, it, UX(RADIUS_CARD));
+    ring_play(ui, x + pw / 2, y + ph / 2, fminf(UX(34), ph * 0.36f), part);
+    float size = ph > UX(110) ? TS_TITLE : TS_BODY, sh = text_h(ui, FONT_REGULAR, TS_SMALL);
+    float th = draw_box(ui, FONT_BOLD, size, (Rect){tx, 0, tw, ph}, 0, it->v.title, 2, false), ty = y + (ph - th - sh - UX(4)) / 2;
+    draw_box(ui, FONT_BOLD, size, (Rect){tx, ty, tw, ph}, 0xffffffff, it->v.title, 2, true);
+    draw_line(ui, FONT_REGULAR, TS_SMALL, tx, ty + th + UX(4), tw, 0xffffffb0, it->v.channel);
+    float a = button_w(ui, IC_PLAY, T(T_PLAY_NOW)), b = button_w(ui, -1, T(T_CANCEL)), bx = r.x + (r.w - a - b - UX(12)) / 2;
+    y += ph + UX(16);
     if (button(ui, ID("next-now"), (Rect){bx, y, a, UX(44)}, IC_PLAY, T(T_PLAY_NOW), BTN_FILLED, HIT_FIRST))
         watch_play_next(ui);
     else if (button(ui, ID("next-cancel"), (Rect){bx + a + UX(12), y, b, UX(44)}, -1, T(T_CANCEL), BTN_PLAIN, 0)) {
@@ -174,7 +179,7 @@ static void surface(Ui *ui, Rect r)
     plain_begin(ui, &r);
     clip_push(ui, r);
     u32 st = hit(ui, SURFACE, r, HIT_NO_RING);
-    player_picture(ui, r, 0);
+    picture(ui, r, 0, false);
     float v = anim(ui, ID("controls"), controls_up(ui) && !w->next_at && !w->error ? 1 : 0, 160);
     captions_draw(ui, r, UX(16) + UX(ui->tv ? 120 : 76) * v);
     loading_note(ui, r);

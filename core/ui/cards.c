@@ -70,7 +70,11 @@ static void card(Ui *ui, u64 id, float x, float y, float w, const Item *it, int 
             set_alpha(ui, in);
         }
         float held = touch_ui(ui) ? 0.03f * up : 0;
-        card_picture(ui, inset(pic, pic.w * held, pic.h * held), it, UX(RADIUS_CARD));
+        float grow = ui->tv ? 0.022f * up : 0;   // to somebody across the room the chosen one comes forward
+        Rect at = inset(pic, pic.w * (held - grow), pic.h * (held - grow));
+        if (up > 0 && !touch_ui(ui))
+            gfx_shadow(ui->g, at, UX(RADIUS_CARD), UX(18), with_alpha(t->shadow, 0.8f * up));
+        card_picture(ui, at, it, UX(RADIUS_CARD));
         float ty = pic.y + pic.h + UX(12), line = text_h(ui, FONT_REGULAR, TS_SMALL);
         ty += draw_box(ui, FONT_BOLD, TS_BODY, (Rect){x, ty, w, UX(60)}, t->text, v->title.n ? v->title : v->url, 2, true);
         ty += UX(6);
@@ -78,7 +82,7 @@ static void card(Ui *ui, u64 id, float x, float y, float w, const Item *it, int 
             draw_line(ui, FONT_REGULAR, TS_SMALL, x, ty, w, t->text2, v->channel);
             ty += line;
         }
-        draw_line(ui, FONT_REGULAR, TS_SMALL, x, ty, w, t->text3, fmt_meta(ui, v));
+        meta_line(ui, TS_SMALL, x, ty, w, t->text3, v);
         if (in < 1)
             set_alpha(ui, 1);
     }
@@ -160,8 +164,7 @@ float card_list(Ui *ui, u64 id, Rect r, const Item *it, int place, bool draw)
         float y = r.y + UX(1);
         y += draw_box(ui, FONT_BOLD, TS_LABEL, (Rect){x, y, w, ph}, ui->t->text, it->v.title, 2, true) + UX(4);
         draw_line(ui, FONT_REGULAR, TS_TINY, x, y, w, ui->t->text2, it->v.channel);
-        draw_line(ui, FONT_REGULAR, TS_TINY, x, y + text_h(ui, FONT_REGULAR, TS_TINY) + UX(2), w, ui->t->text3,
-                  fmt_meta(ui, &it->v));
+        meta_line(ui, TS_TINY, x, y + text_h(ui, FONT_REGULAR, TS_TINY) + UX(2), w, ui->t->text3, &it->v);
     }
     react(ui, st, it, place, (Rect){r.x, r.y, pw, ph});
     return h;

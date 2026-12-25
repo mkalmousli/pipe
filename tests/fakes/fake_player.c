@@ -20,6 +20,8 @@ typedef struct FakePlayer {
     u8 pixels[FAKE_W * FAKE_H * 4];
 } FakePlayer;
 static atomic_int fake_players;
+static int fake_status = -1;       // tests: say this instead, with so much in reserve
+static i64 fake_ahead = 60000000;
 
 static i64 fake_position(const FakePlayer *p)
 {
@@ -42,9 +44,11 @@ static void fake_state(void *self, PipePlayerState *out)
                   : p->duration > 0 && us >= p->duration   ? PIPE_PLAYER_ENDED
                   : p->paused                              ? PIPE_PLAYER_PAUSED
                                                            : PIPE_PLAYER_PLAYING;
+    if (fake_status >= 0)
+        out->status = (u32)fake_status;
     out->position_us = us;
     out->duration_us = p->duration;
-    out->buffered_us = p->duration > 0 ? MIN(us + 60000000, p->duration) : us;
+    out->buffered_us = p->duration > 0 ? MIN(us + fake_ahead, p->duration) : us;
     out->live = p->duration <= 0;
     out->height = p->height;
     out->fps = 24;
@@ -91,7 +95,7 @@ static int fake_texture(void *self, u64 now, PipeTexture *out)
 {
     (void)now;
     FakePlayer *p = self;
-    if (now_ns() - p->opened < 200000000 || !p->height)
+    if (now_ns() - p->opened < 200000000 || !p->height || fake_status == PIPE_PLAYER_OPENING)
         return 0;
     u64 serial = (u64)(fake_position(p) / 41667) + 1;
     if (!p->texture || serial != p->serial) {
