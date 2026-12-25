@@ -291,8 +291,8 @@ void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
         PATH(6.5f, 7.5f, 7.4f, 19.8f, 16.6f, 19.8f, 17.5f, 7.5f);
         break;
     case IC_REFRESH:
-        arc(&p, 12, 12, 7.5f, -0.6f, 4.4f);
-        PATH(18.8f, 3.8f, 18.4f, 8.2f, 14, 7.8f);
+        gfx_arc(p.ui->g, p.x + 12 * p.s, p.y + 12 * p.s, 7.6f * p.s, p.w * p.s, 0.31f, 1.186f, p.c, p.c);
+        PATH(19.6f, 4.2f, 19.6f, 9, 14.8f, 9);
         break;
     case IC_LEFT: PATH(14.5f, 6, 8.5f, 12, 14.5f, 18); break;
     case IC_RIGHT: PATH(9.5f, 6, 15.5f, 12, 9.5f, 18); break;
@@ -337,6 +337,11 @@ void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
         line(&p, 19.8f, 12.5f, 19.8f, 17);
         box(&p, 3.6f, 13.6f, 4, 6.4f, 1.6f, true);
         box(&p, 16.4f, 13.6f, 4, 6.4f, 1.6f, true);
+        break;
+    case IC_EYE:
+        arc(&p, 12, 18.3f, 11.6f, -2.5f, -0.64f);
+        arc(&p, 12, 5.7f, 11.6f, 0.64f, 2.5f);
+        dot(&p, 12, 12, 2.9f);
         break;
     case IC_TOPICS:
         box(&p, 4, 4, 6.6f, 6.6f, 1.8f, false);

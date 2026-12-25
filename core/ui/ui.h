@@ -394,9 +394,25 @@ typedef enum { IC_HOME, IC_SEARCH, IC_LIBRARY, IC_SETTINGS, IC_PLAY, IC_PAUSE, I
                IC_CLOCK, IC_TRASH, IC_REFRESH, IC_RIGHT, IC_DOWN, IC_UP, IC_USER, IC_GLOBE, IC_ALERT, IC_FORWARD, IC_REWIND,
                IC_KEYBOARD, IC_BACKSPACE, IC_LEFT, IC_LIKE, IC_DISLIKE, IC_QUEUE,
                IC_COMMENT, IC_PREV, IC_SHUFFLE, IC_REPEAT, IC_REPEAT_ONE, IC_GRIP, IC_SOUND,
-               IC_TOPICS, IC_NEW, IC_TOPIC } Icon;   // IC_TOPIC + n: picture of topic n
+               IC_EYE, IC_TOPICS, IC_NEW, IC_TOPIC } Icon;   // IC_TOPIC + n: picture of topic n
 void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c);   // pixels
 void draw_mark(Ui *ui, float x, float y, float h);  // the program's sign
+
+// ring.c: circles that say how far something is
+void ring(Ui *ui, float cx, float cy, float r, float width, float part, Color track, Color fill);
+void ring_busy(Ui *ui, float cx, float cy, float r, float width, Color c);   // goes round, asks for frames
+void ring_play(Ui *ui, float cx, float cy, float r, float part);             // a countdown to what plays next
+void waiting_ring(Ui *ui, Rect r);                    // small, on a picture that is not there yet
+bool retry_button(Ui *ui, float cx, float cy, const Retry *again);           // with the time until it happens by itself
+void retry_dots(Ui *ui, float cx, float cy, const Retry *again);
+
+// notes.c: what is going on, as pictures
+void loading_note(Ui *ui, Rect r);
+float sources_note(Ui *ui, float x, float y, float w);   // returns the height
+void toast_draw(Ui *ui, Rect limits, float v);        // at the lower edge of limits; v: 0 gone, 1 there
+float meta_line(Ui *ui, float size, float x, float y, float w, Color c, const XVideo *v);   // views and age; returns the width
+bool has_meta(Ui *ui, const XVideo *v);
+void votes_bar(Ui *ui, Rect r, i64 likes, i64 dislikes);
 
 // widgets.c
 typedef enum { BTN_PLAIN, BTN_FILLED, BTN_QUIET, BTN_ON } BtnStyle;
@@ -444,7 +460,6 @@ Str fmt_counted(Ui *ui, TextId id, i64 n);     // in the form that goes with the
 i64 day_number(i64 y, i64 m, i64 d);           // days since 1970-01-01
 Str fmt_age(Ui *ui, i64 unix_s);
 Str fmt_published(Ui *ui, Str s);
-Str fmt_meta(Ui *ui, const XVideo *v);
 
 // menu.c
 void menu_video(Ui *ui, const Item *it, int place, float x, float y);
@@ -455,13 +470,12 @@ void menu_end(Ui *ui);
 // feed.c
 // extras.c
 bool retry_due(Ui *ui, Retry *r, XError e);    // true once each time it is time to try again
-Str retry_text(Ui *ui, const Retry *r);
+enum { RETRIES = 4 };
+float retry_left(const Ui *ui, const Retry *r);          // of the wait before the next try, 1 to 0
 void watch_extra_ask(Ui *ui);
 void watch_extra_take(Ui *ui, const XResult *r);
 void watch_skip(Ui *ui);
 void watch_loading(Ui *ui);
-void loading_note(Ui *ui, Rect r);
-float sources_note(Ui *ui, float x, float y, float w);   // returns the height
 void suggest_update(Ui *ui);                    // suggest.c
 bool suggest_result(Ui *ui, const XResult *r);
 void suggest_clear(Suggest *s);

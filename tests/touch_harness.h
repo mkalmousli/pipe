@@ -32,13 +32,13 @@ static void finger(int type, float x, float y)
     beat(&e, 1);
 }
 
-static void tap(float x, float y)
+__attribute__((unused)) static void tap(float x, float y)
 {
     finger(PIPE_EV_POINTER_DOWN, x, y);
     finger(PIPE_EV_POINTER_UP, x, y);
 }
 
-static PageKind top_kind(void) { return page_top(ui())->kind; }
+__attribute__((unused)) static PageKind top_kind(void) { return page_top(ui())->kind; }
 
 static const Hit *find(u64 id)
 {
@@ -47,7 +47,7 @@ static const Hit *find(u64 id)
     return NULL;
 }
 
-static void tap_on(u64 id)
+__attribute__((unused)) static void tap_on(u64 id)
 {
     const Hit *h = find(id);
     assert(h);

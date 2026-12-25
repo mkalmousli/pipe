@@ -102,7 +102,7 @@ static void settle(void *c, int ms)
     for (int frames = 0; frames < ms / 16 || now_ns() < end; frames++, sleep_ns(4000000)) step(c, NULL, 0);
 }
 
-static void key(void *c, int k)
+__attribute__((unused)) static void key(void *c, int k)
 {
     PipeEvent e[2] = {{.type = PIPE_EV_KEY_DOWN, .key = k}, {.type = PIPE_EV_KEY_UP, .key = k}};
     step(c, e, 2);

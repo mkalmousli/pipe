@@ -376,3 +376,68 @@ void gfx_line(Gfx *g, float x0, float y0, float x1, float y1, float width, Color
     float xy[] = {x0+x,y0+y,x0-x,y0-y,x1+x,y1+y,x1+x,y1+y,x0-x,y0-y,x1-x,y1-y};
     polygon(g,xy,6,c);
 }
+
+// ---- rings: a strip of three bands, the outer two fade to nothing over one pixel, so edges are smooth ----
+typedef struct Arc { Vertex *v; int n; float cx, cy; Gfx *g; } Arc;
+
+static Color blend(Color a, Color b, float t)
+{
+    Color out = 0;
+    for (int s = 0; s < 32; s += 8) {
+        float x = (float)((a >> s) & 255), y = (float)((b >> s) & 255);
+        out |= (Color)(x+(y-x)*t+.5f) << s;
+    }
+    return out;
+}
+
+static void corner(Arc *a, float x, float y, Color c, float opacity)
+{
+    Vertex *v = &a->v[a->n++];
+    *v = (Vertex){0};
+    color(v->top,c,a->g->alpha*opacity);
+    x = (a->cx+x)*a->g->scale+a->g->dx;
+    v->xy[0] = a->g->mirror ? (float)a->g->width-x : x;
+    v->xy[1] = (a->cy+y)*a->g->scale+a->g->dy;
+}
+
+typedef struct Edge { float x, y; Color c; float opacity; } Edge;
+static void patch(Arc *a, Edge p, Edge q, Edge r, Edge s)
+{
+    const Edge e[] = {p,q,r,r,q,s};
+    for (int i = 0; i < 6; i++) corner(a,e[i].x,e[i].y,e[i].c,e[i].opacity);
+}
+
+void gfx_arc(Gfx *g, float cx, float cy, float radius, float width, float from, float to, Color tail, Color head)
+{
+    if (!g->drawing || !g->alpha || !(radius > 0) || !(width > 0) || !(to > from) || !isfinite(cx+cy+radius+width+from+to)) return;
+    const float turn = 6.2831853f;
+    bool whole = to-from >= 0.9999f;
+    if (whole) to = from+1;
+    enum { MOST = 96, CAP = 6 };
+    int n = CLAMP((int)(turn*radius*(to-from)*g->scale/5),3,MOST), caps = whole ? 0 : 2*CAP;
+    float soft = 0.5f/g->scale, half = MAX(width/2,soft);
+    Arc a = {.v = reserve(g,18*n+9*caps,0,true),.cx = cx,.cy = cy,.g = g};
+    const float at[] = {radius-half-soft,radius-half+soft,radius+half-soft,radius+half+soft}, op[] = {0,1,1,0};
+    for (int i = 0; i < n; i++) {
+        float t0 = (float)i/(float)n, t1 = (float)(i+1)/(float)n;
+        float p = turn*(from+(to-from)*t0), q = turn*(from+(to-from)*t1), sp = sinf(p), cp = -cosf(p), sq = sinf(q), cq = -cosf(q);
+        Color c0 = blend(tail,head,t0), c1 = blend(tail,head,t1);
+        for (int b = 0; b < 3; b++)
+            patch(&a,(Edge){sp*at[b],cp*at[b],c0,op[b]},(Edge){sp*at[b+1],cp*at[b+1],c0,op[b+1]},
+                  (Edge){sq*at[b],cq*at[b],c1,op[b]},(Edge){sq*at[b+1],cq*at[b+1],c1,op[b+1]});
+    }
+    for (int end = 0; end < (whole ? 0 : 2); end++) {   // half a disc at each end
+        float t = turn*(end ? to : from), ox = sinf(t)*radius, oy = -cosf(t)*radius, in = half-soft, out = half+soft;
+        Color c = end ? head : tail;
+        for (int i = 0; i < CAP; i++) {
+            float p = t+(end ? 0 : turn/2)+turn/2*(float)i/CAP, q = p+turn/2/CAP;
+            // From the outer edge of the ring over its end to the inner one.
+            float px = sinf(p), py = -cosf(p), qx = sinf(q), qy = -cosf(q);
+            corner(&a,ox,oy,c,1);
+            corner(&a,ox+px*in,oy+py*in,c,1);
+            corner(&a,ox+qx*in,oy+qy*in,c,1);
+            patch(&a,(Edge){ox+px*in,oy+py*in,c,1},(Edge){ox+px*out,oy+py*out,c,0},
+                  (Edge){ox+qx*in,oy+qy*in,c,1},(Edge){ox+qx*out,oy+qy*out,c,0});
+        }
+    }
+}

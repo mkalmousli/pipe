@@ -181,6 +181,17 @@ static void beside(void)
         assert(ui()->w.panel == i && watch_playing(ui()));
         picture(names[i]);
     }
+    fake_status = PIPE_PLAYER_BUFFERING, fake_ahead = 1200000;
+    settle(c, 900);
+    picture("tv-loads-beside");
+    fake_status = PIPE_PLAYER_OPENING;
+    ui()->w.begun = false, ui()->w.opened_at = ui()->now, ui()->store.set.load_ms = 3000;
+    tv_panel(ui(), PANEL_NONE);
+    settle(c, 1000);
+    picture("tv-loads");
+    fake_status = -1, fake_ahead = 60000000;
+    tv_panel(ui(), PANEL_ABOUT);
+    settle(c, 700);
     watch_pause(ui(), true);
     settle(c, 600);
     c = swap_but(c, "beside the picture", tv_panel_rect(ui()));

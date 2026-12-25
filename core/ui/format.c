@@ -82,14 +82,3 @@ Str fmt_published(Ui *ui, Str s)
             return fmt_counted(ui, units[i].text, n);
     return s;
 }
-
-Str fmt_meta(Ui *ui, const XVideo *v)
-{
-    Str when = fmt_published(ui, v->published);
-    if (v->views < 0)
-        return when;
-    Str views = fmt_counted(ui, v->live ? T_N_WATCHING : T_N_VIEWS, v->views);
-    if (!when.n)
-        return views;
-    return str(arena_fmt(&ui->frame, "%.*s  ·  %.*s", (int)views.n, views.p, (int)when.n, when.p));
-}
