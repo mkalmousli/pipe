@@ -99,6 +99,7 @@ static float tiles(Ui *ui, Page *p, float x, float y, float w)
     bool wraps = ui->wide && !ui->tv;
     float gap = UX(10), tw = UX(ui->tv ? 124 : 112), h = UX(ui->tv ? 88 : 80), from = x, top = y;
     int group = ui->group, first = ui->store.shelf_new.n ? NEW : FIRST, opened = 0;
+    bool fresh = p->rows[0].max <= 0;
     if (wraps) {
         int cols = MAX(1, (int)((w + gap) / (tw + gap)));
         tw = floorf((w - gap * (float)(cols - 1)) / (float)cols);
@@ -117,6 +118,9 @@ static float tiles(Ui *ui, Page *p, float x, float y, float w)
     if (!wraps) {
         area_end(ui, x - from - gap + 2 * ui->pad);
         ui->group = group;
+        float at = (float)((opened ? opened : p->tab) - first) * (tw + gap);
+        if (opened || fresh)   // the open one is in sight, and a bit of its neighbours
+            scroll_reveal(&p->rows[0], at, at + tw, ui->view.w - 2 * ui->pad, UX(40));
     }
     if (opened)
         open_topic(ui, p, opened);

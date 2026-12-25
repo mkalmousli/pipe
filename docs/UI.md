@@ -79,11 +79,19 @@ pointers and the left and right keys, so pages are written once. Text, pictures 
 are. The player keeps its direction in every language: what it draws is between `plain_begin` and `plain_end`.
 
 ## What Home shows
-`taste.c` weighs channels and title words by how much of a video was watched, how long ago, and what was hidden.
-`feed.c` asks for what the site shows beside the best liked videos, for subscriptions, topics and the last search, sorts by taste, age and views, keeps channels
-apart, and leaves every sixth place to something the taste would not have chosen. All of it stays on the device.
-Videos found from two sides count more. New ones from subscriptions and those beside one liked video get rows of their
-own and are left out of the grid.
+Only what the site itself suggests beside the videos that were watched gladly (`X_RELATED`). `taste.c` weighs channels and
+title words by how much of a video was watched, how long ago, and what was hidden; `feed.c` sorts by that, age and views,
+keeps channels apart, and leaves every sixth place to something the taste would not have chosen. While fewer than three
+videos were liked, the topics chosen at the first start fill the page. All of it stays on the device.
+
+## Topics
+`screen_topics.c`: a tile per topic, below it what a search for `topic_query` finds, kept for half an hour (`Ui.topics`).
+The first tile is what is new in the subscriptions (`store.shelf_new`, collected by `feed.c`). On a TV resting on a tile
+opens it.
+
+## Colours
+`theme.h` holds all of them. Red is the brand (`accent`), amber means trouble (`danger`), and on a TV the frame around what
+is focused is white. The mark is one path, drawn by `draw_mark`, `assets/pipe.svg` and `ic_mark.xml` alike.
 
 ## Search
 `complete.c` guesses from this device at once; `suggest.c` adds what the site suggests, asked after a pause of 140 ms and

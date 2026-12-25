@@ -396,6 +396,15 @@ void draw_mark(Ui *ui, float x, float y, float h)
 {
     static const float at[][2] = {{43, 62}, {43, 42.5f}, {43.4f, 39.6f}, {45.2f, 38.1f}, {47.2f, 38.2f}, {49, 39}, {70, 51},
                                   {71.9f, 52.4f}, {72.5f, 54}, {71.9f, 55.6f}, {70, 57}, {43, 72.5f}};
+    if (ui->mirror && !ui->plain) {   // a sign is not turned
+        Rect to = gfx_mirrored(ui->g, (Rect){x, y, h, h});
+        gfx_mirror(ui->g, false);
+        ui->plain = true;
+        draw_mark(ui, to.x, y, h);
+        ui->plain = false;
+        gfx_mirror(ui->g, true);
+        return;
+    }
     float s = h / 44;
     Pen p = {ui, x - 35.5f * s, y - 32 * s, s, 8.6f, 0xf0354eff};
     for (int i = 0; i + 1 < COUNT(at); i++)

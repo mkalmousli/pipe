@@ -56,10 +56,19 @@ static void tab(Ui *ui, int i, Rect r)
     float cx = r.x + r.w / 2, th = text_h(ui, FONT_BOLD, TS_TINY), pw = UX(56), ph = UX(32);
     float y = r.y + (r.h - ph - th - UX(4)) / 2;
     Color c = mix_color(t->text2, t->accent_text, sel);
-    gfx_rect(ui->g, (Rect){cx - pw / 2, y, pw, ph}, ph / 2, with_alpha(t->accent, 0.16f * sel));
+    bool big = !ui->wide && tabs[i].kind == PG_SEARCH;   // the middle of a phone's bar, always in the accent
+    if (big) {
+        float d = UX(48) * (1 - 0.06f * up);
+        c = t->on_accent;
+        y = r.y + (r.h - ph) / 2;
+        gfx_rect(ui->g, (Rect){cx - d / 2, r.y + (r.h - d) / 2, d, d}, d / 2, mix_color(t->accent, t->text, 0.12f * sel));
+        up = 0;
+    }
+    gfx_rect(ui->g, (Rect){cx - pw / 2, y, pw, ph}, ph / 2, with_alpha(t->accent, big ? 0 : 0.16f * sel));
     gfx_rect(ui->g, (Rect){cx - pw / 2, y, pw, ph}, ph / 2, with_alpha(t->hover, 0.6f * up * (1 - sel)));
     draw_icon(ui, tabs[i].icon, cx, y + ph / 2, UX(22), c);
-    draw_text_mid(ui, FONT_BOLD, TS_TINY, (Rect){r.x, y + ph + UX(4), r.w, th}, c, T(tabs[i].name));
+    if (!big)
+        draw_text_mid(ui, FONT_BOLD, TS_TINY, (Rect){r.x, y + ph + UX(4), r.w, th}, c, T(tabs[i].name));
     if (ui->tv && on && (st & CLICKED) && page_top(ui)->kind == tabs[i].kind) {
         ui->focus = 0;   // it is open already: into the page
         ui_need(ui, 0);
@@ -133,11 +142,9 @@ static void header(Ui *ui)
             from += UX(36);
         }
         float th = text_h(ui, FONT_BOLD, TS_TITLE);
-        draw_line(ui, FONT_BOLD, TS_TITLE, from, cy - th / 2, right - from - UX(top->kind == PG_HOME ? 96 : 52), ui->t->text, title);
+        draw_line(ui, FONT_BOLD, TS_TITLE, from, cy - th / 2, right - from - UX(52), ui->t->text, title);
         if (top->kind != PG_SETTINGS)
-            sound_button(ui, ID("sound-top"), right + UX(10) - (top->kind == PG_HOME ? UX(48) : 0), cy, ui->t->text);
-        if (top->kind == PG_HOME && icon_button(ui, ID("search"), right - UX(12), cy, 44, IC_SEARCH, ui->t->text, 0))
-            nav_tab(ui, PG_SEARCH);
+            sound_button(ui, ID("sound-top"), right + UX(10), cy, ui->t->text);
     }
     ui->group = GROUP_PAGE;
 }

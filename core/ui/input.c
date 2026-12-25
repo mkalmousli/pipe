@@ -407,8 +407,8 @@ static void draw_ring(Ui *ui, const Hit *h)
     if (h->flags & HIT_NO_RING)
         return;
     clip_push(ui, inset(h->clip, -UX(8), -UX(8)));
-    float radius = fminf(r.h / 2, UX(RADIUS_CARD + 6));
-    gfx_border(ui->g, r, radius, UX(ui->tv ? 3 : 2.5f), ui->t->accent);
+    float radius = fminf(r.h / 2, UX(RADIUS_CARD + 6));   // white on a TV: seen from afar, also around something red
+    gfx_border(ui->g, r, radius, UX(ui->tv ? 3 : 2.5f), ui->tv && ui->t->text >> 24 > 128 ? ui->t->text : ui->t->accent);
     clip_pop(ui);
 }
 
