@@ -69,16 +69,20 @@ static void around(void)
     reach(c, PIPE_KEY_LEFT, 6);
     Ui *ui = ui_of(c);
     assert(ui->focus == id_at(ID("tab"), 0));
-    static const PageKind pages[] = {PG_SEARCH, PG_LIBRARY, PG_SETTINGS};
-    for (int i = 0; i < 3; i++) {
+    static const PageKind pages[] = {PG_TOPICS, PG_LIBRARY, PG_SETTINGS};
+    for (int i = 0; i < COUNT(pages); i++) {
         reach(c, PIPE_KEY_DOWN, 1);
         key(c, PIPE_KEY_ENTER);
         settle(c, 300);
         assert(top(c)->kind == pages[i]);
         for (int k = 0; k < 3 && focus_group(ui) != GROUP_RAIL; k++) { key(c, PIPE_KEY_BACK); settle(c, 300); }
-        assert(ui->focus == id_at(ID("tab"), (u64)i + 1));
+        assert(ui->focus == id_at(ID("tab"), i ? (u64)i + 2 : 1));
     }
-    for (int i = 0; i < 6 && !quits; i++) key(c, PIPE_KEY_BACK);
+    reach(c, PIPE_KEY_UP, 4);   // search is on top
+    key(c, PIPE_KEY_ENTER);
+    settle(c, 300);
+    assert(top(c)->kind == PG_SEARCH);
+    for (int i = 0; i < 9 && !quits; i++) key(c, PIPE_KEY_BACK), settle(c, 400);
     assert(quits == 1);
     quits = 0;
     core->destroy(c);

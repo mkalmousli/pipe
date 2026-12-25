@@ -60,7 +60,9 @@ static void scroll_parse(Scroll *s, const J *o)
 
 static void page_json(Buf *b, const Page *p)
 {
-    static const char *const kinds[PG_KINDS] = {"home", "search", "list", "library", "settings", "watch", "queue"};
+    static const char *const kinds[PG_KINDS] = {
+        [PG_HOME] = "home", [PG_TOPICS] = "topics", [PG_SEARCH] = "search", [PG_LIST] = "list", [PG_LIBRARY] = "library",
+        [PG_SETTINGS] = "settings", [PG_WATCH] = "watch", [PG_QUEUE] = "queue"};
     buf_fmt(b, "{\"kind\":\"%s\",\"tab\":%d,\"error\":%d", kinds[p->kind], p->tab, (int)p->error);
     put_str(b, "query", p->query);
     put_str(b, "message", p->message);
@@ -86,7 +88,7 @@ static void page_json(Buf *b, const Page *p)
 
 static Page *page_parse(Arena *a, const J *o)
 {
-    static const struct { Str name; PageKind kind; } kinds[] = {{S("home"), PG_HOME}, {S("search"), PG_SEARCH}, {S("list"), PG_LIST},
+    static const struct { Str name; PageKind kind; } kinds[] = {{S("home"), PG_HOME}, {S("topics"), PG_TOPICS}, {S("search"), PG_SEARCH}, {S("list"), PG_LIST},
         {S("library"), PG_LIBRARY}, {S("settings"), PG_SETTINGS}, {S("watch"), PG_WATCH}, {S("queue"), PG_QUEUE}};
     for (int i = 0; i < COUNT(kinds); i++) {
         if (!str_eq(json_str(o, "kind"), kinds[i].name))

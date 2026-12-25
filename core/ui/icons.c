@@ -87,6 +87,88 @@ static void speaker(const Pen *q)
     solid(&p, 5.5f, 12, 10.5f, 7, 10.5f, 17);
 }
 
+// In the order of the topics in strings.c.
+static void topic_icon(const Pen *q, int n)
+{
+    Pen p = *q;
+    switch (n) {
+    case 0:   // music: a note
+        dot(&p, 7.5f, 17.5f, 3);
+        dot(&p, 17, 15.5f, 3);
+        PATH(9.6f, 17.5f, 9.6f, 6, 19.1f, 4, 19.1f, 15.5f);
+        break;
+    case 1:   // science: a flask
+        PATH(9.5f, 3.5f, 9.5f, 9.5f, 4.5f, 19, 6, 20.5f, 18, 20.5f, 19.5f, 19, 14.5f, 9.5f, 14.5f, 3.5f);
+        line(&p, 8, 3.5f, 16, 3.5f);
+        line(&p, 7.5f, 15, 16.5f, 15);
+        break;
+    case 2:   // technology: a chip
+        box(&p, 6, 6, 12, 12, 2, false);
+        box(&p, 9.8f, 9.8f, 4.4f, 4.4f, 1, true);
+        for (int k = 0; k < 3; k++) {
+            float at = 8.5f + 3.5f * (float)k;
+            line(&p, at, 3, at, 5.5f), line(&p, at, 18.5f, at, 21), line(&p, 3, at, 5.5f, at), line(&p, 18.5f, at, 21, at);
+        }
+        break;
+    case 3:   // nature: a leaf
+        PATH(5, 19, 5.2f, 12, 8, 7.5f, 13, 5, 19.5f, 4.5f, 19, 11, 16.5f, 16, 12, 18.8f, 5, 19);
+        line(&p, 4, 20, 13.5f, 10.5f);
+        break;
+    case 4:   // cooking: a pot
+        PATH(5, 11, 5, 17, 7.5f, 19.5f, 16.5f, 19.5f, 19, 17, 19, 11);
+        line(&p, 2.8f, 11, 21.2f, 11);
+        PATH(9, 7.8f, 9.8f, 6, 9, 4.2f);
+        PATH(14, 7.8f, 14.8f, 6, 14, 4.2f);
+        break;
+    case 5:   // history: an hourglass
+        line(&p, 6, 3.5f, 18, 3.5f), line(&p, 6, 20.5f, 18, 20.5f);
+        PATH(7.5f, 3.5f, 7.5f, 7, 12, 12, 16.5f, 7, 16.5f, 3.5f);
+        PATH(7.5f, 20.5f, 7.5f, 17, 12, 12, 16.5f, 17, 16.5f, 20.5f);
+        break;
+    case 6:   // gaming: a controller
+        box(&p, 2.5f, 7, 19, 10.5f, 5, false);
+        line(&p, 6, 12.2f, 10, 12.2f), line(&p, 8, 10.2f, 8, 14.2f);
+        dot(&p, 15, 13.6f, 1.2f), dot(&p, 17.6f, 11, 1.2f);
+        break;
+    case 7:   // news: a page
+        box(&p, 4, 4, 16, 16, 2.5f, false);
+        box(&p, 7, 7.2f, 4.6f, 4.6f, 0.8f, true);
+        line(&p, 14.2f, 8, 17, 8), line(&p, 14.2f, 11, 17, 11), line(&p, 7.5f, 15, 17, 15), line(&p, 7.5f, 17.4f, 13, 17.4f);
+        break;
+    case 8:   // sport: a ball
+        box(&p, 3.5f, 3.5f, 17, 17, 8.5f, false);
+        PATH(12, 8, 15.8f, 10.8f, 14.4f, 15.2f, 9.6f, 15.2f, 8.2f, 10.8f, 12, 8);
+        line(&p, 12, 8, 12, 4), line(&p, 15.8f, 10.8f, 19.8f, 9.4f), line(&p, 14.4f, 15.2f, 16.8f, 18.6f);
+        line(&p, 9.6f, 15.2f, 7.2f, 18.6f), line(&p, 8.2f, 10.8f, 4.2f, 9.4f);
+        break;
+    case 9:   // making things: a hammer
+        PATH(5, 6.5f, 14, 6.5f, 18.5f, 9.5f);
+        PATH(5, 6.5f, 5, 10, 14, 10, 14, 6.5f);
+        PATH(8, 10, 8, 20.5f, 11.3f, 20.5f, 11.3f, 10);
+        break;
+    case 10:   // travel: a compass
+        box(&p, 3.5f, 3.5f, 17, 17, 8.5f, false);
+        solid(&p, 16, 8, 13.4f, 13.4f, 10.6f, 10.6f);
+        PATH(10.6f, 10.6f, 8, 16, 13.4f, 13.4f);
+        break;
+    case 11:   // comedy: a laugh
+        box(&p, 3.5f, 3.5f, 17, 17, 8.5f, false);
+        dot(&p, 9, 9.8f, 1.2f), dot(&p, 15, 9.8f, 1.2f);
+        arc(&p, 12, 12.4f, 4.6f, 0.25f, 2.89f);
+        line(&p, 7.6f, 13.6f, 16.4f, 13.6f);
+        break;
+    case 12:   // film: a clapper
+        box(&p, 3.5f, 10, 17, 10.5f, 2, false);
+        PATH(3.8f, 8.6f, 19.6f, 4.4f);
+        line(&p, 8.2f, 10, 10, 7), line(&p, 13.6f, 10, 15.2f, 5.6f);
+        break;
+    default:   // space: a planet
+        box(&p, 6.5f, 6.5f, 11, 11, 5.5f, false);
+        PATH(6.7f, 14.2f, 3, 17.6f, 4.4f, 18.8f, 12, 15.2f, 19.4f, 8, 20.8f, 5.4f, 19, 5, 15.6f, 7);
+        break;
+    }
+}
+
 void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
 {
     bool points = ic == IC_BACK || ic == IC_LEFT || ic == IC_RIGHT || ic == IC_BACKSPACE;   // the others are not turned
@@ -101,6 +183,10 @@ void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
     }
     float s = size / 24;
     Pen p = {ui, cx - size / 2, cy - size / 2, s, fmaxf(1.9f, 1.2f / fmaxf(s, 0.01f)), c};
+    if (ic >= IC_TOPIC) {
+        topic_icon(&p, (int)ic - (int)IC_TOPIC);
+        return;
+    }
     switch (ic) {
     case IC_HOME:
         PATH(3.5f, 11, 12, 4, 20.5f, 11);
@@ -252,6 +338,18 @@ void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
         box(&p, 3.6f, 13.6f, 4, 6.4f, 1.6f, true);
         box(&p, 16.4f, 13.6f, 4, 6.4f, 1.6f, true);
         break;
+    case IC_TOPICS:
+        box(&p, 4, 4, 6.6f, 6.6f, 1.8f, false);
+        box(&p, 13.4f, 4, 6.6f, 6.6f, 3.3f, false);
+        box(&p, 4, 13.4f, 6.6f, 6.6f, 3.3f, false);
+        box(&p, 13.4f, 13.4f, 6.6f, 6.6f, 1.8f, false);
+        break;
+    case IC_NEW:   // a bell
+        PATH(5, 17, 6.8f, 14.6f, 6.8f, 10.4f, 8.6f, 6.8f, 12, 5.4f, 15.4f, 6.8f, 17.2f, 10.4f, 17.2f, 14.6f, 19, 17, 5, 17);
+        line(&p, 10.4f, 20, 13.6f, 20);
+        break;
+    case IC_TOPIC:
+        break;
     case IC_GRIP:
         line(&p, 5, 9.5f, 19, 9.5f);
         line(&p, 5, 14.5f, 19, 14.5f);
@@ -292,10 +390,14 @@ void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c)
     }
 }
 
-// The mouth of a pipe: a heavy ring with the light falling in from the side.
+// One pipe, bent into a play triangle: in at the bottom left, round two corners, out again below. The same lines as
+// in assets/pipe.svg and android/res/drawable/ic_mark.xml.
 void draw_mark(Ui *ui, float x, float y, float h)
 {
-    gfx_rect(ui->g, (Rect){x, y, h, h}, h / 2, ui->t->accent);
-    gfx_rect(ui->g, (Rect){x + h * 0.2f, y + h * 0.2f, h * 0.6f, h * 0.6f}, h * 0.3f, ui->t->bg);
-    gfx_rect(ui->g, (Rect){x + h * 0.38f, y + h * 0.3f, h * 0.4f, h * 0.4f}, h * 0.2f, with_alpha(ui->t->accent, 0.45f));
+    static const float at[][2] = {{43, 62}, {43, 42.5f}, {43.4f, 39.6f}, {45.2f, 38.1f}, {47.2f, 38.2f}, {49, 39}, {70, 51},
+                                  {71.9f, 52.4f}, {72.5f, 54}, {71.9f, 55.6f}, {70, 57}, {43, 72.5f}};
+    float s = h / 44;
+    Pen p = {ui, x - 35.5f * s, y - 32 * s, s, 8.6f, 0xf0354eff};
+    for (int i = 0; i + 1 < COUNT(at); i++)
+        line(&p, at[i][0], at[i][1], at[i + 1][0], at[i + 1][1]);
 }

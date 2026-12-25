@@ -34,8 +34,7 @@ typedef struct Store {
     Items queue;                  // plays before anything else, first one first
     Items played;                 // what came before the open video, newest first: the way back
     Items feed;                   // shown at once at the next start
-    Items shelf_new, shelf_like;  // rows of the home page: from subscriptions, and like one video
-    char *shelf_title;            // of that video, owned, or NULL
+    Items shelf_new;              // from subscriptions, newest first
     Collection lists[STORE_LISTS];   // made by the viewer
     int n_lists;
     i64 feed_at;
@@ -71,7 +70,6 @@ void store_lists_json(Buf *b, const Store *s);               // store_lists.c, f
 void store_lists_parse(Store *s, const J *o);
 void store_queue_move(Store *s, int from, int to);
 void store_queue_shuffle(Store *s, u64 seed);
-void store_shelf_clear(Store *s);
 void store_unqueue(Store *s, Str key);
 bool store_toggle_saved(Store *s, const Item *it);          // true: now saved
 bool store_toggle_sub(Store *s, const XVideo *v);           // by v->channel_url; true: now subscribed

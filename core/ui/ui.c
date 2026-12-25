@@ -28,6 +28,7 @@ void ui_free(Ui *ui)
     menu_end(ui);
     watch_close(ui);
     feed_clear(ui);
+    topics_free(ui);
     suggest_clear(&ui->suggest);
     page_free(ui->nav_page);
     motion_free(ui);
@@ -93,7 +94,9 @@ static void take_answers(Ui *ui)
     }
 }
 
-void (*const page_draw[PG_KINDS])(Ui *, Page *) = {home_page, search_page, list_page, library_page, settings_page, watch_page, queue_page};
+void (*const page_draw[PG_KINDS])(Ui *, Page *) = {
+    [PG_HOME] = home_page, [PG_TOPICS] = topics_page, [PG_SEARCH] = search_page, [PG_LIST] = list_page,
+    [PG_LIBRARY] = library_page, [PG_SETTINGS] = settings_page, [PG_WATCH] = watch_page, [PG_QUEUE] = queue_page};
 
 static void draw(Ui *ui)
 {

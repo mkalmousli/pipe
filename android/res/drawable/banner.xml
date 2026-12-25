@@ -4,7 +4,7 @@
     android:viewportWidth="320" android:viewportHeight="180">
   <path android:pathData="M0,0h320v180h-320z" android:fillColor="@color/ground" />
   <group android:translateX="-46" android:translateY="-28" android:scaleX="2.2" android:scaleY="2.2" android:pivotX="0" android:pivotY="0">
-    <path android:pathData="M43,62 L43,42.5 Q43,35.5 49,39 L70,51 Q75,54 70,57 L43,72.5" android:strokeColor="#FF5A3C"
+    <path android:pathData="M43,62 L43,42.5 Q43,35.5 49,39 L70,51 Q75,54 70,57 L43,72.5" android:strokeColor="#F0354E"
         android:strokeWidth="9" android:strokeLineCap="butt" android:strokeLineJoin="round" />
   </group>
   <path android:pathData="M142,122 L142,64 L160,64 A17,17 0 0 1 160,98 L142,98" android:strokeColor="#F4F4F6"

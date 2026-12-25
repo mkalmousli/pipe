@@ -4,8 +4,10 @@
 #include "ui.h"
 
 static const struct { PageKind kind; Icon icon; TextId name; } tabs[] = {
-    {PG_HOME, IC_HOME, T_HOME}, {PG_SEARCH, IC_SEARCH, T_SEARCH}, {PG_LIBRARY, IC_LIBRARY, T_LIBRARY},
+    {PG_HOME, IC_HOME, T_HOME}, {PG_TOPICS, IC_TOPICS, T_TOPICS}, {PG_SEARCH, IC_SEARCH, T_SEARCH}, {PG_LIBRARY, IC_LIBRARY, T_LIBRARY},
     {PG_SETTINGS, IC_SETTINGS, T_SETTINGS}};
+
+static const int rail_order[COUNT(tabs)] = {2, 0, 1, 3, 4};   // search on top; in the bar of a phone it is in the middle
 
 bool touch_ui(const Ui *ui)
 {
@@ -82,7 +84,7 @@ static void rail(Ui *ui)
     y += UX(ui->tv ? 64 : 56);
     ui->group = GROUP_RAIL;
     for (int i = 0; i < COUNT(tabs); i++, y += UX(72))
-        tab(ui, i, (Rect){x + UX(6), y, w - UX(12), UX(64)});
+        tab(ui, rail_order[i], (Rect){x + UX(6), y, w - UX(12), UX(64)});
     ui->group = GROUP_PAGE;
 }
 
@@ -120,7 +122,8 @@ static void header(Ui *ui)
         sound_button(ui, ID("sound-top"), right + UX(10), cy, ui->t->text);
     } else {
         float from = back ? x + UX(52) : ui->pad;
-        Str title = top->kind == PG_LIBRARY    ? T(T_LIBRARY)
+        Str title = top->kind == PG_TOPICS     ? T(T_TOPICS)
+                    : top->kind == PG_LIBRARY    ? T(T_LIBRARY)
                     : top->kind == PG_QUEUE    ? T(T_QUEUE)
                     : top->kind == PG_SETTINGS ? settings_title(ui, top)
                     : top->about               ? top->about->v.title

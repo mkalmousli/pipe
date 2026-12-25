@@ -10,7 +10,7 @@
     X(T_SEARCH_HINT, "Search, or paste a link") \
     X(T_WELCOME, "What are you in the mood for?") \
     X(T_WELCOME_TEXT, "Search for anything, paste a link, or pick a few topics to fill this page. No account needed.") \
-    X(T_CONTINUE, "Continue watching") X(T_FOR_YOU, "For you") \
+    X(T_FOR_YOU, "For you") \
     X(T_SUBSCRIPTIONS, "Subscriptions") X(T_HISTORY, "History") X(T_SAVED, "Saved") \
     X(T_RECENT_SEARCHES, "Recent searches") X(T_OPEN_LINK, "Open this link") X(T_SEARCH_FOR, "Search for “{}”") \
     X(T_NO_RESULTS, "Nothing found") X(T_NO_RESULTS_TEXT, "Try fewer or different words.") \
@@ -58,7 +58,7 @@
     X(T_NO_SAVED, "Nothing saved yet") X(T_NO_SAVED_TEXT, "Save a video to find it here again.") \
     X(T_NO_SUBS, "No subscriptions yet") X(T_NO_SUBS_TEXT, "Subscribe to a channel and its videos appear on Home.") \
     X(T_EMPTY_LIST, "This list is empty") X(T_EMPTY_FEED, "Nothing to show right now") \
-    X(T_EMPTY_FEED_TEXT, "Pick other topics above, or search.") \
+    X(T_EMPTY_FEED_TEXT, "Search for something. What you watch fills this page.") \
     X(T_KEY_SPACE, "Space") X(T_KEY_HINT, "Hold OK to take the suggestion. Back leaves the keyboard.") \
     X(T_LANGUAGE, "Language") X(T_LANGUAGE_TEXT, "For all texts and for what Home looks for.") \
     X(T_LANGUAGE_AUTO, "Same as the device") \
@@ -76,8 +76,7 @@
     X(T_SLEEP_END, "When this video ends") \
     X(T_SLEPT, "Paused by the sleep timer") \
     X(T_N_MINUTES, "{} minute|{} minutes") \
-    X(T_NEW_VIDEOS, "New from your subscriptions") \
-    X(T_BECAUSE, "Because you watched “{}”") \
+    X(T_NEW_VIDEOS, "New") X(T_TOPICS, "Topics") \
     X(T_SUGGEST, "Search suggestions") \
     X(T_SUGGEST_TEXT, "What you type is sent to YouTube, which answers with suggestions.") \
     X(T_SKIP, "Skip sponsors") \

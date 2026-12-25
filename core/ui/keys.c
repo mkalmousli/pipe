@@ -284,7 +284,7 @@ static bool tv_back(Ui *ui)
         focus_set(ui, ui->key_last);
         return true;
     }
-    if (p->scroll.target > 1 && p->kind != PG_SEARCH) {
+    if (p->scroll.target > UX(160) && p->kind != PG_SEARCH) {   // the first cards can need a little of it
         scroll_to(&p->scroll, 0);
         ui->focus = 0;
         ui_need(ui, 0);

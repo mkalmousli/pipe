@@ -70,21 +70,9 @@ void store_json(Buf *b, const Store *s)
     store_lists_json(b, s);
     buf_str(b, ",\"shelf_new\":");
     items_json(b, &s->shelf_new, STORE_SHELF);
-    buf_str(b, ",\"shelf_like\":");
-    items_json(b, &s->shelf_like, STORE_SHELF);
-    buf_str(b, ",\"shelf_title\":");
-    buf_json_str(b, str(s->shelf_title));
     buf_fmt(b, ",\"feed_at\":%lld,\"feed\":", (long long)s->feed_at);
     items_json(b, &s->feed, STORE_FEED);
     buf_str(b, "}");
-}
-
-void store_shelf_clear(Store *s)
-{
-    items_clear(&s->shelf_new);
-    items_clear(&s->shelf_like);
-    free(s->shelf_title);
-    s->shelf_title = NULL;
 }
 
 static void clear(Store *s)
@@ -100,7 +88,7 @@ static void clear(Store *s)
     items_clear(&s->hidden);
     items_clear(&s->queue);
     items_clear(&s->played);
-    store_shelf_clear(s);
+    items_clear(&s->shelf_new);
     while (s->n_searches)
         free(s->searches[--s->n_searches]);
 }
@@ -146,9 +134,6 @@ void store_parse(Store *s, const J *o)
     items_parse(&s->feed, json_get(o, "feed"), STORE_FEED);
     store_lists_parse(s, o);
     items_parse(&s->shelf_new, json_get(o, "shelf_new"), STORE_SHELF);
-    items_parse(&s->shelf_like, json_get(o, "shelf_like"), STORE_SHELF);
-    if (json_str(o, "shelf_title").n)
-        s->shelf_title = xstrdup(str_c(&a, json_str(o, "shelf_title")));
     s->feed_at = MAX(json_int(o, "feed_at", 0), 0);
     const J *searches = json_get(o, "searches");
     for (const J *e = searches && searches->kind == J_ARR ? searches->child : NULL;
@@ -210,7 +195,7 @@ void store_hide(Store *s, const XVideo *v, bool channel)
     it->at = wall_s();
     items_insert(&s->hidden, 0, it);
     items_trim(&s->hidden, STORE_HIDDEN);
-    Items *const lists[] = {&s->feed, &s->shelf_new, &s->shelf_like};
+    Items *const lists[] = {&s->feed, &s->shelf_new};
     for (int k = 0; k < COUNT(lists); k++)
         for (int i = lists[k]->n - 1; i >= 0; i--)
             if (store_hidden(s, &lists[k]->v[i]->v))
@@ -296,7 +281,7 @@ void store_searched(Store *s, Str text)
 
 void store_clear_history(Store *s)
 {
-    store_shelf_clear(s);
+    items_clear(&s->shelf_new);
     items_clear(&s->history);
     items_clear(&s->played);
     items_clear(&s->hidden);

@@ -111,7 +111,11 @@ static void picture_gestures(void)
 static void pages(void)
 {
     // Tabs beside each other.
-    drag(600, 1000, 200, 1000, 6, true);
+    drag(600, 1200, 200, 1200, 6, true);
+    settle(c, 1500);
+    assert(top_kind() == PG_TOPICS && page_top(ui())->items.n);
+    picture("topics");
+    drag(600, 1200, 200, 1200, 6, true);
     settle(c, 700);
     assert(top_kind() == PG_LIBRARY);
     picture("library");
@@ -121,7 +125,7 @@ static void pages(void)
     drag(600, 1000, 200, 1000, 6, true);                  // the last one: gives a little, stays
     settle(c, 700);
     assert(top_kind() == PG_SETTINGS);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         drag(150, 1000, 620, 1000, 6, true);
         settle(c, 700);
     }
@@ -215,7 +219,7 @@ static void evening(void)
     assert(!ui()->store.queue.n);
 }
 
-// Rows of their own for the subscriptions and for what goes with a video that was liked.
+// Home holds what the site suggests; what is new in subscriptions has a tile among the topics.
 static void shelves(void)
 {
     while (ui()->n_pages > 1) {
@@ -231,13 +235,30 @@ static void shelves(void)
     store_toggle_sub(s, &s->feed.v[2]->v);
     feed_restart(ui());
     settle(c, 2500);
-    assert(s->shelf_like.n >= 4 && s->shelf_title && s->shelf_new.n >= 4);
+    assert(s->shelf_new.n >= 4 && s->feed.n);
     for (int i = 0; i < s->feed.n; i++) {
         Str key = item_key(&s->feed.v[i]->v);
-        assert(items_find(&s->shelf_like, key) < 0 && items_find(&s->shelf_new, key) < 0 && !store_history(s, key));
+        assert(!store_history(s, key));
     }
     drop_live(ui());
-    picture("shelves");
+    picture("home-full");
+    nav_tab(ui(), PG_TOPICS);
+    settle(c, 900);
+    Page *p = page_top(ui());
+    assert(p->tab == 1);   // new ones first
+    picture("topics-new");
+    char first[200];
+    tap_on(id_at(ID("topic-tile"), 3));
+    settle(c, 1500);
+    assert(p->tab == 3 && p->items.n && !strcmp(p->query, topic_query(ui()->lang, 1).p ? str_c(&ui()->frame, topic_query(ui()->lang, 1)) : ""));
+    scopy(first, sizeof first, p->items.v[0]->v.title.p);
+    tap_on(id_at(ID("topic-tile"), 2));
+    settle(c, 1500);
+    assert(p->tab == 2);
+    page_top(ui())->rows[0].pos = page_top(ui())->rows[0].target = 0;
+    settle(c, 100);
+    tap_on(id_at(ID("topic-tile"), 3));   // seen before: there at once
+    assert(p->items.n && !strcmp(first, p->items.v[0]->v.title.p) && !p->ticket);
     nav_tab(ui(), PG_SEARCH);
     settle(c, 700);
     picture("search-empty");

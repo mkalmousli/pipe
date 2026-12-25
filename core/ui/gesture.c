@@ -6,7 +6,7 @@
 #include "ui.h"
 
 #define HOLD_NS UINT64_C(420000000)
-static const PageKind swipe_tabs[] = {PG_HOME, PG_LIBRARY, PG_SETTINGS};   // not search: it would open the keyboard
+static const PageKind swipe_tabs[] = {PG_HOME, PG_TOPICS, PG_LIBRARY, PG_SETTINGS};   // not search: it would open the keyboard
 
 void buzz(Ui *ui, int kind)
 {

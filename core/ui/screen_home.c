@@ -2,56 +2,17 @@
 
 #include "ui.h"
 
-static bool unfinished(const Item *it)
+// Before anything was watched the site has nothing to go by: a few topics give it a start.
+static void topics(Ui *ui, float y)
 {
-    i64 end = it->v.duration_s * 1000000;
-    return end > 0 && it->pos_us > 10000000 && it->pos_us < end - end / 20;
-}
-
-static float continue_row(Ui *ui, Page *p, float y)
-{
-    Items l = {.v = arena_alloc(&ui->frame, 12 * sizeof(Item *))};
-    for (int i = 0; i < ui->store.history.n && l.n < 12; i++)
-        if (unfinished(ui->store.history.v[i]))
-            l.v[l.n++] = ui->store.history.v[i];
-    if (!l.n)
-        return 0;
-    float top = y;
-    y += heading(ui, ui->view.x + ui->pad, y, T(T_CONTINUE)) + UX(16);
-    y += cards_row(ui, ID("continue"), &l, &p->rows[0], y, CARD_HISTORY) + UX(32);
-    return y - top;
-}
-
-static float shelf(Ui *ui, Page *p, int row, u64 id, const Items *l, Str name, float y)
-{
-    if (!l->n)
-        return 0;
-    float top = y;
-    draw_line(ui, FONT_BOLD, TS_HEAD, ui->view.x + ui->pad, y, ui->view.w - 2 * ui->pad, ui->t->text, name);
-    y += text_h(ui, FONT_BOLD, TS_HEAD) + UX(16);
-    y += cards_row(ui, id, l, &p->rows[row], y, CARD_FEED) + UX(32);
-    return y - top;
-}
-
-// The topics are the mixer of this page: each one that is on adds its share.
-static float topics(Ui *ui, Page *p, float y, bool wrap)
-{
-    float x = ui->view.x + ui->pad, right = ui->view.x + ui->view.w - ui->pad, h = UX(34);
-    int group = ui->group;
-    if (!wrap) {
-        ui->group = GROUP_PAGE + 1;
-        x -= area_begin(ui, &p->rows[1], (Rect){ui->view.x, y - UX(8), ui->view.w, h + UX(16)}, true);
-    }
-    float from = x;
+    float x = ui->view.x + ui->pad, right = ui->view.x + ui->view.w - ui->pad, from = x;
     for (int i = 0; i < UI_TOPICS; i++) {
         Str name = topic_name(ui->lang, i);
-        if (wrap) {
-            float end = x;
-            chip(ui, 0, &end, y, name, false, false);
-            if (end - UX(8) > right && x > from) {
-                x = from;
-                y += h + UX(10);
-            }
+        float end = x;
+        chip(ui, 0, &end, y, name, false, false);
+        if (end - UX(8) > right && x > from) {
+            x = from;
+            y += UX(44);
         }
         if (chip(ui, id_at(ID("topic"), (u64)i), &x, y, name, ui->store.topics & (1u << i), true)) {
             ui->store.topics ^= 1u << i;
@@ -59,14 +20,9 @@ static float topics(Ui *ui, Page *p, float y, bool wrap)
             feed_restart(ui);
         }
     }
-    if (!wrap) {
-        area_end(ui, x - from + 2 * ui->pad);
-        ui->group = group;
-    }
-    return y + h;
 }
 
-static void welcome(Ui *ui, Page *p, float y)
+static void welcome(Ui *ui, float y)
 {
     float w = fminf(ui->view.w - 2 * ui->pad, UX(720)), x = ui->view.x + ui->pad;
     y += ui->view.h * 0.1f;
@@ -80,7 +36,7 @@ static void welcome(Ui *ui, Page *p, float y)
             nav_tab(ui, PG_SEARCH);
         y += UX(44 + 24);
     }
-    topics(ui, p, y, true);
+    topics(ui, y);
 }
 
 // Pulled down far enough, letting go looks for new videos.
@@ -112,15 +68,10 @@ void home_page(Ui *ui, Page *p)
     float off = area_begin(ui, &p->scroll, v, false), top = v.y + UX(ui->tv ? 36 : 16) - off, y = top;
     float x = v.x + ui->pad, w = v.w - 2 * ui->pad;
     if (!s->topics && !s->subs.n && !s->history.n) {
-        welcome(ui, p, y);
+        welcome(ui, y);
         area_end(ui, v.h);
         return;
     }
-    y += continue_row(ui, p, y);
-    y += shelf(ui, p, 2, ID("shelf-new"), &s->shelf_new, T(T_NEW_VIDEOS), y);
-    y += shelf(ui, p, 3, ID("shelf-like"), &s->shelf_like, fmt_fill(ui, T(T_BECAUSE), str(s->shelf_title)), y);
-    y += heading(ui, x, y, T(T_FOR_YOU)) + UX(14);
-    y = topics(ui, p, y, false) + UX(20);
     y += sources_note(ui, x, y, w);
     if (s->feed.n) {
         bool reached = false, more = true;

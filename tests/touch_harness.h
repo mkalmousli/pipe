@@ -40,6 +40,21 @@ static void tap(float x, float y)
 
 static PageKind top_kind(void) { return page_top(ui())->kind; }
 
+static const Hit *find(u64 id)
+{
+    for (int i = 0; i < ui()->n_hits; i++)
+        if (ui()->hits[i].id == id) return &ui()->hits[i];
+    return NULL;
+}
+
+static void tap_on(u64 id)
+{
+    const Hit *h = find(id);
+    assert(h);
+    tap(h->r.x + h->r.w / 2, h->r.y + h->r.h / 2);
+    settle(c, 200);
+}
+
 static void begin(void)
 {
     char data[] = "ui-data-XXXXXX", cache[] = "ui-cache-XXXXXX";

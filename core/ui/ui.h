@@ -18,7 +18,7 @@ typedef struct Ui Ui;
 #define T(id) str(ui_text(id))
 
 // ---- pages ----
-typedef enum { PG_HOME, PG_SEARCH, PG_LIST, PG_LIBRARY, PG_SETTINGS, PG_WATCH, PG_QUEUE, PG_KINDS } PageKind;
+typedef enum { PG_HOME, PG_TOPICS, PG_SEARCH, PG_LIST, PG_LIBRARY, PG_SETTINGS, PG_WATCH, PG_QUEUE, PG_KINDS } PageKind;
 enum { MAX_PAGES = 24, PAGE_ROWS = 4, PAGE_ITEMS = 600 };
 typedef struct Retry { u64 at, last; int n; } Retry;   // see retry_due
 typedef struct Page {
@@ -39,7 +39,7 @@ typedef struct Page {
 
 // ---- home feed ----
 enum { FEED_SOURCES = 11 };
-enum { SRC_OTHER, SRC_SUB, SRC_BEST };   // SRC_BEST: like the video that was liked most
+enum { SRC_SITE, SRC_SUB };         // suggested by the site, or new in a subscription
 typedef struct FeedSource {
     Str query;                     // in Feed.arena
     XKind kind;
@@ -64,7 +64,6 @@ typedef struct Feed {
     u64 since;
     bool started, fresh;           // fresh: the visible list came from these sources, not from the last run
     XError error;
-    Str seed;                      // title of the video SRC_BEST is about, in `arena`
 } Feed;
 
 // ---- video ----
@@ -280,6 +279,7 @@ struct Ui {
     u64 toast_until;
     bool clear_sure;               // "clear history" was pressed once
     Feed feed;
+    struct { Items items; u64 at; bool more; } topics[UI_TOPICS];   // found a while ago, see screen_topics.c
     Suggest suggest;
     Retry feed_retry;
     Watch w;
@@ -350,6 +350,7 @@ void open_item(Ui *ui, const Item *it);
 void open_channel(Ui *ui, const XVideo *v);
 void open_link(Ui *ui, Str link);
 bool looks_like_link(Str s);
+void page_query(Ui *ui, Page *p, const char *query);   // empties the page and asks for this
 void search_kind(Ui *ui, Page *p, bool songs);  // the same words, other results
 void do_search(Ui *ui, Str words);
 void live_search(Ui *ui, Page *p, Str words);  // results while typing; stays on this page and in no history
@@ -392,7 +393,8 @@ typedef enum { IC_HOME, IC_SEARCH, IC_LIBRARY, IC_SETTINGS, IC_PLAY, IC_PAUSE, I
                IC_TUNE, IC_FULL, IC_UNFULL, IC_BACK, IC_CLOSE, IC_CHECK, IC_PLUS, IC_SAVE, IC_SAVED, IC_MORE, IC_LINK,
                IC_CLOCK, IC_TRASH, IC_REFRESH, IC_RIGHT, IC_DOWN, IC_UP, IC_USER, IC_GLOBE, IC_ALERT, IC_FORWARD, IC_REWIND,
                IC_KEYBOARD, IC_BACKSPACE, IC_LEFT, IC_LIKE, IC_DISLIKE, IC_QUEUE,
-               IC_COMMENT, IC_PREV, IC_SHUFFLE, IC_REPEAT, IC_REPEAT_ONE, IC_GRIP, IC_SOUND } Icon;
+               IC_COMMENT, IC_PREV, IC_SHUFFLE, IC_REPEAT, IC_REPEAT_ONE, IC_GRIP, IC_SOUND,
+               IC_TOPICS, IC_NEW, IC_TOPIC } Icon;   // IC_TOPIC + n: picture of topic n
 void draw_icon(Ui *ui, Icon ic, float cx, float cy, float size, Color c);   // pixels
 void draw_mark(Ui *ui, float x, float y, float h);  // the program's sign
 
@@ -540,6 +542,9 @@ float bar_h(const Ui *ui);                     // the tab bar of a phone, with i
 
 // screens
 void home_page(Ui *ui, Page *p);
+void topics_page(Ui *ui, Page *p);                   // screen_topics.c
+void topics_keep(Ui *ui, const Page *p);             // remembers what was found, for coming back
+void topics_free(Ui *ui);
 void search_page(Ui *ui, Page *p);
 void list_page(Ui *ui, Page *p);
 void library_page(Ui *ui, Page *p);

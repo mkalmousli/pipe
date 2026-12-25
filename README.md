@@ -6,7 +6,7 @@
 **A small, fast video client written in C. It updates itself while your video keeps playing.**
 
 [![build](https://github.com/mkalmousli/pipe/actions/workflows/ci.yml/badge.svg)](https://github.com/mkalmousli/pipe/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/mkalmousli/pipe?label=release&color=ffbd4a)](https://github.com/mkalmousli/pipe/releases/latest)
+[![release](https://img.shields.io/github/v/release/mkalmousli/pipe?label=release&color=e32d46)](https://github.com/mkalmousli/pipe/releases/latest)
 [![licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
 <img src="docs/images/desktop.webp" width="860" alt="A video page on the desktop">

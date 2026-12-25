@@ -41,7 +41,7 @@ PageKind nav_root(const Ui *ui)
 {
     PageKind kind = PG_HOME;
     for (int i = 0; i < ui->n_pages; i++)
-        if (ui->pages[i]->kind == PG_SEARCH || ui->pages[i]->kind == PG_LIBRARY || ui->pages[i]->kind == PG_SETTINGS)
+        if (ui->pages[i]->kind == PG_TOPICS || ui->pages[i]->kind == PG_SEARCH || ui->pages[i]->kind == PG_LIBRARY || ui->pages[i]->kind == PG_SETTINGS)
             kind = ui->pages[i]->kind;
     return kind;
 }
@@ -243,7 +243,7 @@ void open_link(Ui *ui, Str link)
     free(it);
 }
 
-static void set_query(Ui *ui, Page *p, const char *query)
+void page_query(Ui *ui, Page *p, const char *query)
 {
     if (p->ticket && ui->x)
         extract_cancel(ui->x, p->ticket);
@@ -261,12 +261,12 @@ void search_kind(Ui *ui, Page *p, bool songs)
 {
     char *query = arena_fmt(&ui->frame, "%s", p->query);
     p->tab = songs;
-    set_query(ui, p, query);
+    page_query(ui, p, query);
 }
 
 void live_search(Ui *ui, Page *p, Str words)
 {
-    set_query(ui, p, str_c(&ui->frame, words));
+    page_query(ui, p, str_c(&ui->frame, words));
     p->live = true;
 }
 
@@ -285,7 +285,7 @@ void do_search(Ui *ui, Str words)
     field_activate(ui, false);
     if (top->kind == PG_SEARCH && ui->tv) {   // the letters stay, so this stays one page however often it is asked
         if (strcmp(top->query, query))
-            set_query(ui, top, query);
+            page_query(ui, top, query);
         else if (top->error)
             page_retry(ui, top);
         top->live = false;
@@ -311,7 +311,7 @@ void page_ask(Ui *ui, Page *p)
 {
     if (!ui->x || p->ticket || p->error || !p->query[0] || p->items.n >= ASK_COUNT_MAX || (p->asked && !p->more))
         return;
-    p->ticket = extract_ask(ui->x, p->kind == PG_SEARCH ? (p->tab ? X_SONGS : X_SEARCH) : X_LIST, p->query, p->items.n);
+    p->ticket = extract_ask(ui->x, p->kind == PG_LIST ? X_LIST : p->kind == PG_SEARCH && p->tab ? X_SONGS : X_SEARCH, p->query, p->items.n);
 }
 
 void page_retry(Ui *ui, Page *p)
@@ -341,6 +341,8 @@ bool page_result(Ui *ui, XResult *r)
             if (r->items[k].url.n && items_find(&p->items, item_key(&r->items[k])) < 0)
                 items_add(&p->items, item_new(&r->items[k]));
         p->more = r->more && p->items.n > before;
+        if (p->kind == PG_TOPICS)
+            topics_keep(ui, p);
         if (p->kind == PG_LIST && r->video.title.n) {
             XVideo about = r->video;
             about.url = str(p->query);
