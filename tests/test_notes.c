@@ -16,6 +16,14 @@ static bool there(u64 id)
     return false;
 }
 
+// The worker answers when it can: wait for what is meant, not for a time.
+#define AWAIT(what)                              \
+    do {                                         \
+        for (int i_ = 0; i_ < 200 && !(what); i_++) \
+            settle(c, 50);                       \
+        assert(what);                            \
+    } while (0)
+
 static void loads(bool light)
 {
     ui()->store.set.light = light;
@@ -33,8 +41,7 @@ static void loads(bool light)
     settle(c, 300);
     picture(light ? "load-controls-light" : "load-controls");
     fake_status = -1;
-    settle(c, 900);
-    assert(ui()->w.begun);
+    AWAIT(ui()->w.begun);
     fake_status = PIPE_PLAYER_BUFFERING;
     fake_ahead = 1800000;
     ui()->w.controls_until = 0;
@@ -55,13 +62,11 @@ static void fails(void)
     Item *it = made("https://video.invalid/broken/7");
     watch_open(ui(), it);
     nav_push(ui(), page_new(PG_WATCH, ""));
-    settle(c, 1500);
-    assert(ui()->w.error && ui()->w.retry.at && there(ID("retry")));
+    AWAIT(ui()->w.error && ui()->w.retry.at && there(ID("retry")));
     float left = retry_left(ui(), &ui()->w.retry);
     assert(left > 0 && left <= 1);
     picture("fail-first");
-    settle(c, 2500);
-    assert(ui()->w.retry.n >= 1);   // it did so by itself
+    AWAIT(ui()->w.retry.n >= 1);   // it did so by itself
     settle(c, 1200);
     picture("fail-second");
     watch_close(ui());
@@ -82,9 +87,8 @@ static void follows(void)
     nav_push(ui(), page_new(PG_WATCH, ""));
     settle(c, 1200);
     fake_status = PIPE_PLAYER_ENDED;
-    settle(c, 600);
-    if (ui()->w.next_at) picture("next");
-    assert(ui()->w.next_at && there(ID("next-now")));
+    AWAIT(ui()->w.next_at && there(ID("next-now")));
+    picture("next");
     ui()->w.next_cancelled = true, ui()->w.next_at = 0;
     fake_status = -1;
     watch_close(ui());
