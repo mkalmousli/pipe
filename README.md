@@ -11,7 +11,7 @@
 
 <img src="docs/images/desktop.webp" width="860" alt="A video page on the desktop">
 
-<img src="docs/images/tv.webp" width="610" alt="The home page on a TV, driven by a remote">&nbsp;<img src="docs/images/phone.webp" width="164" alt="A video page on a phone">
+<img src="docs/images/tv.webp" width="610" alt="A video on a TV with the comments beside it, driven by a remote">&nbsp;<img src="docs/images/phone.webp" width="164" alt="A video page on a phone">
 
 <img src="docs/images/tv-search.webp" width="610" alt="Typing on a TV: suggestions and results beside the letters">
 
@@ -23,6 +23,7 @@
 - **Plays** YouTube, the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports, and direct HLS and MP4 links such as
   Cloudflare Stream.
 - **No account.** Subscriptions, history and saved videos stay in a file on your device.
+- **Home is only suggestions**, what YouTube shows beside the videos you watched with interest. Topics and new videos have their own page.
 - **Search suggestions** come from YouTube while you type; one switch in the settings turns that off.
 - **Audio only.** One tap on the headphones and only the sound is loaded, for music and for the car. Search then looks
   for songs, and what follows is more of the same music.
@@ -34,7 +35,7 @@
   of the video you open. One switch turns that off.
 - **Your own lists.** Favourites, watch later and more, to sort, play in one go and find under Library.
 - **Any view on any device.** The TV view, four sizes and a light theme are a setting away.
-- **Tries again by itself** when the connection breaks, and says what it is waiting for and about how long.
+- **Tries again by itself** when the connection breaks. A ring around the play button shows how far it is and when it tries.
 - **One interface** for mouse, touch and remote control.
 - **Made for a remote.** Suggestions and results appear while you type, holding OK takes a suggestion, and each setting
   changes with left and right.
