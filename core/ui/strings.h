@@ -105,12 +105,6 @@
     X(T_SORT_TITLE, "Title") \
     X(T_SORT_CHANNEL, "Channel") \
     X(T_SORT_LENGTH, "Shortest first") \
-    X(T_RETRY_IN, "Trying again in {} s") \
-    X(T_STAGE_FIND, "Finding the video") \
-    X(T_STAGE_OPEN, "Opening") \
-    X(T_STAGE_BUFFER, "Loading") \
-    X(T_ABOUT_SECONDS, "about {} s") \
-    X(T_SOURCES, "Looking for videos  {}") \
     X(T_REPEAT_OFF, "Repeat off") \
     X(T_REPEAT_ALL, "Repeat all") \
     X(T_REPEAT_ONE, "Repeat this video") \
@@ -130,7 +124,6 @@
     X(T_MINUTES_AGO, "{} minute ago|{} minutes ago") X(T_HOURS_AGO, "{} hour ago|{} hours ago") \
     X(T_DAYS_AGO, "{} day ago|{} days ago") X(T_WEEKS_AGO, "{} week ago|{} weeks ago") \
     X(T_MONTHS_AGO, "{} month ago|{} months ago") X(T_YEARS_AGO, "{} year ago|{} years ago") \
-    X(T_N_VIEWS, "{} view|{} views") X(T_N_WATCHING, "{} watching") \
     X(T_THOUSAND, "K") X(T_MILLION, "M") X(T_BILLION, "B") X(T_DECIMAL, ".") \
     X(T_TOPIC_NAMES, "Music|Science|Technology|Nature|Cooking|History|Gaming|News|Sport|Making things|Travel|Comedy|Film|Space") \
     X(T_TOPIC_QUERIES, "new music|science explained|technology review|nature documentary|cooking recipe|history documentary|" \
